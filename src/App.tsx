@@ -174,6 +174,26 @@ function useRoute(): Route {
   return route;
 }
 
+/* ---------- One-way flow: visitors can only be in the section they have reached ---------- */
+
+// Level 0 = welcome, 1 = profile, 2 = group, 3 = activity.
+const stepLevel: Record<Screen, number> = {
+  home: 0,
+  edit: 1,
+  profile: 1,
+  matching: 2,
+  person: 2,
+  activity: 3,
+};
+
+// Where a visitor lands if they try to reach any section other than their current one.
+const levelEntry: Array<{ screen: Screen; path: string }> = [
+  { screen: "home", path: paths.home },
+  { screen: "edit", path: paths.edit },
+  { screen: "matching", path: paths.matching },
+  { screen: "activity", path: paths.activity },
+];
+
 const pageTitles: Record<Screen, string> = {
   home: "The Experience",
   edit: "Create your profile",
@@ -183,31 +203,11 @@ const pageTitles: Record<Screen, string> = {
   activity: "Photo scavenger hunt",
 };
 
-const navLinks: Array<{ label: string; path: string; screens: Screen[] }> = [
-  { label: "Home", path: paths.home, screens: ["home"] },
-  { label: "Profile", path: paths.edit, screens: ["edit", "profile"] },
-  { label: "Your Group", path: paths.matching, screens: ["matching", "person"] },
-  { label: "Activity", path: paths.activity, screens: ["activity"] },
-];
-
-function SiteHeader({ screen }: { screen: Screen }) {
+function SiteHeader() {
   return (
     <header className="site-header">
       <div className="site-header-inner">
-        <a className="site-brand" href={`#${paths.home}`}>
-          Interactive Profile
-        </a>
-        <nav className="site-nav" aria-label="Main">
-          {navLinks.map((link) => (
-            <a
-              key={link.path}
-              href={`#${link.path}`}
-              aria-current={link.screens.includes(screen) ? "page" : undefined}
-            >
-              {link.label}
-            </a>
-          ))}
-        </nav>
+        <span className="site-brand">Interactive Profile</span>
       </div>
     </header>
   );
@@ -301,13 +301,11 @@ function HomeScreen({ onStart }: { onStart: () => void }) {
 function EditProfile({
   profile,
   onChange,
-  onBack,
   onView,
   onCreate,
 }: {
   profile: Profile;
   onChange: (profile: Profile) => void;
-  onBack: () => void;
   onView: () => void;
   onCreate: () => void;
 }) {
@@ -338,10 +336,6 @@ function EditProfile({
   return (
     <main className="page-shell">
       <form className="edit-page" onSubmit={submit}>
-        <button className="back-link" type="button" onClick={onBack}>
-          ← Back
-        </button>
-
         <header className="intro">
           <p className="eyebrow">CREATE YOUR PROFILE</p>
           <h1>A little about you.</h1>
@@ -436,10 +430,6 @@ function OwnProfile({
   return (
     <main className="page-shell">
       <div className="profile-page">
-        <button className="back-link" type="button" onClick={onEdit}>
-          ← Back
-        </button>
-
         <header className="profile-hero">
           <p className="profile-eyebrow">EXAMPLE PROFILE</p>
           <img
@@ -510,10 +500,10 @@ function MemberCard({
   tags: string[];
   fact: string;
   avatarAsset: string;
-  onClick: () => void;
+  onClick?: () => void;
 }) {
-  return (
-    <button className="member-card" type="button" onClick={onClick}>
+  const content = (
+    <>
       <img className="member-card-shape" src="/assets/b4262.svg" alt="" />
       <span className="member-avatar">
         <img src={avatarAsset} alt="" />
@@ -531,21 +521,29 @@ function MemberCard({
         </span>
         <span className="member-fact">{fact}</span>
       </span>
-      <span className="member-card-hint" aria-hidden="true">
-        View profile
-      </span>
+      {onClick && (
+        <span className="member-card-hint" aria-hidden="true">
+          View profile
+        </span>
+      )}
+    </>
+  );
+
+  return onClick ? (
+    <button className="member-card" type="button" onClick={onClick}>
+      {content}
     </button>
+  ) : (
+    <div className="member-card member-card--static">{content}</div>
   );
 }
 
 function MatchingScreen({
   profile,
-  onProfile,
   onPerson,
   onActivity,
 }: {
   profile: Profile;
-  onProfile: () => void;
   onPerson: (person: GroupMember) => void;
   onActivity: () => void;
 }) {
@@ -559,11 +557,6 @@ function MatchingScreen({
   return (
     <main className="page-shell">
       <div className="matching-page">
-        <button className="matching-back" type="button" onClick={onProfile}>
-          <img src="/assets/214f9.svg" alt="" />
-          <span>← Your profile</span>
-        </button>
-
         <header className="matching-heading">
           <p>FIND YOUR GROUP</p>
           <h1>
@@ -601,7 +594,6 @@ function MatchingScreen({
               tags={ownTags.length ? ownTags : ["Hiking", "Cooking"]}
               fact={profile.funFact.trim() || "I’ve visited 10 different countries!"}
               avatarAsset="/assets/2c5c9.svg"
-              onClick={onProfile}
             />
             <MemberCard
               name="Amina"
@@ -657,9 +649,6 @@ function PersonProfile({ person, onBack }: { person: GroupMember; onBack: () => 
   return (
     <main className="page-shell">
       <div className="person-page">
-        <button className="back-link" type="button" onClick={onBack}>
-          ← Back
-        </button>
         <header className="person-hero">
           <p className="profile-eyebrow">EXAMPLE PROFILE</p>
           <h1>{person.name}</h1>
@@ -685,7 +674,7 @@ function PersonProfile({ person, onBack }: { person: GroupMember; onBack: () => 
   );
 }
 
-function ActivityScreen({ onBack }: { onBack: () => void }) {
+function ActivityScreen() {
   const [completed, setCompleted] = useState<boolean[]>(huntItems.map(() => false));
   const completedCount = completed.filter(Boolean).length;
 
@@ -698,11 +687,6 @@ function ActivityScreen({ onBack }: { onBack: () => void }) {
   return (
     <main className="page-shell">
       <div className="activity-page">
-        <button className="activity-back" type="button" onClick={onBack}>
-          <img src="/assets/89019.svg" alt="" />
-          <span>← Back to Group</span>
-        </button>
-
         <header className="activity-heading">
           <p>GROUP 03 · SHARED ACTIVITY</p>
           <h1>
@@ -779,8 +763,19 @@ function ActivityScreen({ onBack }: { onBack: () => void }) {
 }
 
 export default function App() {
-  const route = useRoute();
+  const requested = useRoute();
   const [profile, setProfile] = useState<Profile>(initialProfile);
+  const [current, setCurrent] = useState(0);
+
+  // The flow only moves forward. Anything outside the current section (earlier or later) is
+  // not reachable: typed URLs, bookmarks, reloads and the browser's Back button all land on
+  // the section the visitor is currently in.
+  const blocked = stepLevel[requested.screen] !== current;
+  const route: Route = blocked ? { screen: levelEntry[current].screen } : requested;
+
+  useEffect(() => {
+    if (blocked) window.location.replace(`#${levelEntry[current].path}`);
+  }, [blocked, current]);
 
   useEffect(() => {
     const title =
@@ -788,20 +783,24 @@ export default function App() {
         ? `${route.person.name} · Your group`
         : pageTitles[route.screen];
     document.title = `${title} · Interactive Profile`;
-  }, [route]);
+  }, [route.screen, route.person]);
+
+  const advance = (level: number, path: string) => {
+    setCurrent(level);
+    navigate(path);
+  };
 
   let page: React.ReactNode;
 
   if (route.screen === "home") {
-    page = <HomeScreen onStart={() => navigate(paths.edit)} />;
+    page = <HomeScreen onStart={() => advance(1, paths.edit)} />;
   } else if (route.screen === "edit") {
     page = (
       <EditProfile
         profile={profile}
         onChange={setProfile}
-        onBack={() => navigate(paths.home)}
         onView={() => navigate(paths.profile)}
-        onCreate={() => navigate(paths.matching)}
+        onCreate={() => advance(2, paths.matching)}
       />
     );
   } else if (route.screen === "profile") {
@@ -809,27 +808,26 @@ export default function App() {
       <OwnProfile
         profile={profile}
         onEdit={() => navigate(paths.edit)}
-        onCreate={() => navigate(paths.matching)}
+        onCreate={() => advance(2, paths.matching)}
       />
     );
   } else if (route.screen === "matching") {
     page = (
       <MatchingScreen
         profile={profile}
-        onProfile={() => navigate(paths.profile)}
         onPerson={(person) => navigate(`/group/${person.id}`)}
-        onActivity={() => navigate(paths.activity)}
+        onActivity={() => advance(3, paths.activity)}
       />
     );
   } else if (route.screen === "person" && route.person) {
     page = <PersonProfile person={route.person} onBack={() => navigate(paths.matching)} />;
   } else {
-    page = <ActivityScreen onBack={() => navigate(paths.matching)} />;
+    page = <ActivityScreen />;
   }
 
   return (
     <div className="site">
-      <SiteHeader screen={route.screen} />
+      <SiteHeader />
       <div className="site-content">{page}</div>
       <SiteFooter />
     </div>
