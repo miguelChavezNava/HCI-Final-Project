@@ -1,6 +1,7 @@
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
+import DevScreen from "./DevScreen";
 
-type Screen = "home" | "edit" | "profile" | "matching" | "person" | "activity";
+type Screen = "home" | "edit" | "profile" | "matching" | "person" | "activity" | "dev";
 
 type Profile = {
   name: string;
@@ -146,6 +147,8 @@ function parseHash(): Route {
       return { screen: "profile" };
     case "activity":
       return { screen: "activity" };
+    case "dev":
+      return { screen: "dev" };
     case "group": {
       const person = groupMembers.find((member) => member.id === parts[1]);
       return person ? { screen: "person", person } : { screen: "matching" };
@@ -184,6 +187,7 @@ const stepLevel: Record<Screen, number> = {
   matching: 2,
   person: 2,
   activity: 3,
+  dev: 0, // not part of the visitor flow; handled separately below
 };
 
 // Where a visitor lands if they try to reach any section other than their current one.
@@ -201,6 +205,7 @@ const pageTitles: Record<Screen, string> = {
   matching: "Your group",
   person: "Group member",
   activity: "Photo scavenger hunt",
+  dev: "Facilitator dashboard",
 };
 
 function SiteHeader() {
@@ -767,10 +772,14 @@ export default function App() {
   const [profile, setProfile] = useState<Profile>(initialProfile);
   const [current, setCurrent] = useState(0);
 
+  // The facilitator dashboard lives outside the one-way visitor flow: it is always
+  // reachable at #/dev (and is never where a blocked visitor is sent).
+  const isDev = requested.screen === "dev";
+
   // The flow only moves forward. Anything outside the current section (earlier or later) is
   // not reachable: typed URLs, bookmarks, reloads and the browser's Back button all land on
   // the section the visitor is currently in.
-  const blocked = stepLevel[requested.screen] !== current;
+  const blocked = !isDev && stepLevel[requested.screen] !== current;
   const route: Route = blocked ? { screen: levelEntry[current].screen } : requested;
 
   useEffect(() => {
@@ -792,7 +801,9 @@ export default function App() {
 
   let page: React.ReactNode;
 
-  if (route.screen === "home") {
+  if (route.screen === "dev") {
+    page = <DevScreen />;
+  } else if (route.screen === "home") {
     page = <HomeScreen onStart={() => advance(1, paths.edit)} />;
   } else if (route.screen === "edit") {
     page = (
