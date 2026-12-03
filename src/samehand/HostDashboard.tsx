@@ -5,15 +5,14 @@
  * and adds what the live event needs:
  *   - "Not grouped" tab: everyone who joined, with where they are (writing profile /
  *     waiting for the scan / waiting for a group, and for how long),
- *   - "Grouped" tab: groups as they form in real time, each member's email status,
- *     and each group's hunt progress and prize,
+ *   - "Grouped" tab: groups as they form in real time, and each group's hunt progress
+ *     and prize,
  *   - real-time grouping settings (on/off, group size, how long people may wait),
- *   - email status + test email, latecomers, removing a person, anonymous CSV export.
+ *   - latecomers, removing a person, anonymous CSV export.
  */
 import { useEffect, useMemo, useState } from "react";
 import { HUNT_BONUS, HUNT_ITEMS } from "./content";
 import {
-  adminPost,
   buildGroups,
   closestGroup,
   dispatch,
@@ -37,7 +36,7 @@ const time = (ms?: number) =>
   ms ? new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
 
 function exportCsv(state: State) {
-  // Anonymous on purpose: no names, emails, countries, interests or photos.
+  // Anonymous on purpose: no names, countries, interests or photos.
   const header = [
     "person",
     "hand_length_in",
@@ -84,41 +83,7 @@ function exportCsv(state: State) {
 
 type Run = (op: Parameters<typeof dispatch>[0], done: string) => Promise<void>;
 
-function EmailStatus({ person, canSend, onResend }: { person: Person; canSend: boolean; onResend: () => void }) {
-  if (!person.email) return <span className="sh-mail sh-mail--none">no email</span>;
-  const resend = canSend && (
-    <button type="button" className="sh-mail-resend" onClick={onResend} title={`Send the group email to ${person.email} again`}>
-      resend
-    </button>
-  );
-  if (person.emailError)
-    return (
-      <span className="sh-mail sh-mail--error" title={person.emailError}>
-        ⚠ not sent {resend}
-      </span>
-    );
-  if (person.emailSentAt)
-    return (
-      <span className="sh-mail sh-mail--sent">
-        ✉ sent {time(person.emailSentAt)} {resend}
-      </span>
-    );
-  return <span className="sh-mail">{canSend ? "sending…" : "email off"}</span>;
-}
-
-function GroupCard({
-  group,
-  state,
-  canSend,
-  onResend,
-  run,
-}: {
-  group: Group;
-  state: State;
-  canSend: boolean;
-  onResend: (p: Person) => void;
-  run: Run;
-}) {
+function GroupCard({ group, state, run }: { group: Group; state: State; run: Run }) {
   const hunt = state.hunts[group.label] ?? { found: [] };
   const found = HUNT_ITEMS.filter((item) => hunt.found.includes(item.id)).length;
   const members = group.memberIds
@@ -141,7 +106,6 @@ function GroupCard({
               {member.name ?? member.id} <small className="sh-note">{member.id}</small>
             </span>
             <span className="dev-member-hand">{inches(member.handLength)}</span>
-            <EmailStatus person={member} canSend={canSend} onResend={() => onResend(member)} />
             <button
               type="button"
               className="sh-host-remove"
@@ -186,7 +150,6 @@ export default function HostDashboard() {
   const { people, groups, settings } = state;
   const [tab, setTab] = useState<"waiting" | "grouped">("waiting");
   const [message, setMessage] = useState("");
-  const [testTo, setTestTo] = useState("");
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
@@ -200,8 +163,6 @@ export default function HostDashboard() {
   const toScan = ungrouped.filter((p) => p.hasProfile && typeof p.handLength !== "number");
   const ready = ungrouped.filter(isReady);
   const claimed = groups.filter((g) => state.hunts[g.label]?.claimedAt).length;
-  const canSend = mode === "server" && Boolean(state.emailReady);
-  const emailFailures = people.filter((p) => grouped.has(p.id) && p.emailError).length;
 
   const preview = useMemo(() => {
     if (ready.length === 0) return "";
@@ -219,23 +180,13 @@ export default function HostDashboard() {
     }
   };
 
-  const resend = async (person: Person) => {
-    setMessage("");
-    try {
-      await adminPost("/api/resend", { id: person.id });
-      setMessage(`Group email sent again to ${person.name ?? person.id}.`);
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e));
-    }
-  };
-
   const groupNow = () => {
     const made = buildGroups(ready, "size", settings.targetSize, nextGroupNumber(state), 1);
-    void run({ type: "addGroups", groups: made }, `${made.length} new group(s) formed. Phones and emails update now.`);
+    void run({ type: "addGroups", groups: made }, `${made.length} new group(s) formed. Their phones switch to the group page now.`);
   };
 
   const regroupEveryone = () => {
-    if (!window.confirm("Regroup EVERYONE from scratch? All current groups and hunt progress are replaced, and everyone gets a new email.")) return;
+    if (!window.confirm("Regroup EVERYONE from scratch? All current groups and hunt progress are replaced,")) return;
     const made = buildGroups(people.filter(isReady), "size", settings.targetSize, 1, 1);
     void run({ type: "replaceGroups", groups: made }, `Regrouped everyone into ${made.length} group(s).`);
   };
@@ -304,42 +255,6 @@ export default function HostDashboard() {
             </span>
             <span className="dev-stat-label">Groups · prizes</span>
           </div>
-        </section>
-
-        <section className={`sh-mail-banner ${canSend ? "" : "is-off"}`} aria-label="Email">
-          {mode !== "server" ? (
-            <p>✉ Email needs the event server (single-device mode can’t send email).</p>
-          ) : state.emailReady ? (
-            <>
-              <p>
-                ✉ <strong>Email is on.</strong> Everyone gets their group by email the moment it forms.
-                {emailFailures > 0 && ` ${emailFailures} email(s) failed — see the Grouped tab.`}
-              </p>
-              <form
-                className="sh-mail-test"
-                onSubmit={async (event) => {
-                  event.preventDefault();
-                  setMessage("");
-                  try {
-                    await adminPost("/api/test-email", { to: testTo.trim() });
-                    setMessage(`Test email sent to ${testTo.trim()}. Check the inbox (and spam).`);
-                  } catch (e) {
-                    setMessage(e instanceof Error ? e.message : String(e));
-                  }
-                }}
-              >
-                <input type="email" placeholder="your@email.com" value={testTo} onChange={(e) => setTestTo(e.target.value)} />
-                <button type="submit" className="dev-ghost-button" disabled={!testTo.includes("@")}>
-                  Send a test email
-                </button>
-              </form>
-            </>
-          ) : (
-            <p>
-              ✉ <strong>Email isn’t set up yet.</strong> Groups still appear on phones. To email them too, add
-              your SMTP settings to <code>.env.samehand.local</code> and restart (README → Email).
-            </p>
-          )}
         </section>
 
         <section className="dev-card" aria-labelledby="sh-grouping">
@@ -451,7 +366,6 @@ export default function HostDashboard() {
                 <div className="dev-row dev-row--head" role="row">
                   <span role="columnheader">Code</span>
                   <span role="columnheader">Name</span>
-                  <span role="columnheader">Email</span>
                   <span role="columnheader">Hand</span>
                   <span role="columnheader">Status</span>
                   <span role="columnheader">
@@ -467,9 +381,6 @@ export default function HostDashboard() {
                         {person.id}
                       </span>
                       <span role="cell">{person.name ?? "—"}</span>
-                      <span role="cell" className="sh-cell-email">
-                        {person.email ?? "—"}
-                      </span>
                       <span role="cell">{inches(person.handLength)}</span>
                       <span role="cell">
                         <span className={`dev-badge sh-badge--${status.tone}`}>{status.label}</span>
@@ -521,8 +432,6 @@ export default function HostDashboard() {
                     key={group.label}
                     group={group}
                     state={state}
-                    canSend={canSend}
-                    onResend={(p) => void resend(p)}
                     run={run}
                   />
                 ))}
@@ -544,7 +453,7 @@ export default function HostDashboard() {
               type="button"
               className="dev-ghost-button dev-ghost-button--danger"
               onClick={() => {
-                if (window.confirm("Delete ALL joins, emails, hand data, profiles and groups? Do this when the event ends."))
+                if (window.confirm("Delete ALL joins, hand data, profiles and groups? Do this when the event ends."))
                   void run({ type: "clear" }, "All event data deleted.");
               }}
             >
@@ -554,7 +463,7 @@ export default function HostDashboard() {
           <p className="dev-tools-label sh-host-rehearse">Rehearsal only</p>
           <div className="dev-tools-row">
             <button type="button" className="dev-ghost-button" onClick={() => void seedDemo(8)}>
-              Add 8 demo people (scanned, no email)
+              Add 8 demo people (already scanned)
             </button>
           </div>
         </section>

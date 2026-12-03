@@ -25,7 +25,7 @@ import { ActionButton, navigate, OfflineBanner, SiteFooter, SiteHeader } from ".
  * Visitor (their phone, opened from the join QR on the big screen / poster)
  *   #/join        joins the event: gets a code (P-007) + a secret kept on this phone
  *   #/            welcome: how it works + how data is used
- *   #/create      write a profile incl. email (Task 2)
+ *   #/create      write a profile (Task 2)
  *   #/profile     preview exactly what the group sees → share
  *   #/group       "show code P-007 at the scan table" → waiting → your group (Task 3, 4)
  *   #/group/P-002 a group member's profile
@@ -108,7 +108,7 @@ function LandingScreen({ removed, joinError }: { removed: boolean; joinError: st
       ? "We couldn’t sign you in."
       : "Meet people who share your hand size.";
   const body = removed
-    ? "Thanks for stopping by. Your hand measurement, profile and email are gone. You can join again any time."
+    ? "Thanks for stopping by. Your hand measurement and profile are gone. You can join again any time."
     : joinError
       ? `${joinError} Check you’re on the event Wi-Fi, then try again.`
       : "Join on your phone, create a short profile, scan your hand at the table — and get matched with 2–3 people with a similar hand size. Just want to watch a round first? That’s welcome too.";
@@ -215,6 +215,15 @@ export default function App() {
       setRemoved(true);
     }
   }, [loaded, myId, me]);
+
+  // The moment this person's group forms: buzz the phone (where supported) so they look.
+  const hadGroup = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!loaded || !me) return;
+    const label = group?.label ?? null;
+    if (hadGroup.current === null && label) navigator.vibrate?.([200, 100, 200]);
+    hadGroup.current = label;
+  }, [loaded, me, group?.label]);
 
   // The profile draft stays on this phone until it is shared, so nothing is lost going back.
   const [draft, setDraftState] = useState<Draft>(emptyDraft);

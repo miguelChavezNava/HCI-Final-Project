@@ -6,7 +6,7 @@ showcase if you collect evaluation data there.
 ## Setup (10 minutes)
 
 1. Start the event prototype (`npx vite --config vite.samehand.config.ts`).
-2. Put `#/welcome` (the join QR) on a screen. Set up email (README → Email) if you want to test it.
+2. Put `#/welcome` (the join QR) on a screen.
 3. On `#/host`, set **Ideal group size** to 3, or add a few demo people *after* testers are scanned
    so they land in a group with others.
 4. Hide the hunt items in a small area.
@@ -29,9 +29,9 @@ showcase if you collect evaluation data there.
 
 | # | Task | Done when | Note any |
 |---|---|---|---|
-| 1 | Join from the QR code and make a profile | Shared after looking at the preview | Fields skipped; edits after preview; worries about the email |
+| 1 | Join from the QR code and make a profile | Shared after looking at the preview | Fields skipped; edits after preview |
 | 2 | Get your hand scanned | Phone shows "Finding your group…" | Hesitation before the scan; questions about data |
-| 3 | Find out who is in your group and something you could talk about | Names one member and one topic | Phone or email? Did they open a member profile? |
+| 3 | Find out who is in your group and something you could talk about | Names one member and one topic | Did they open a member profile? |
 | 4 | Start a conversation, then do the hunt with your group | Asks or answers one question; group claims the prize | Icebreaker used or passed (passing is fine) |
 
 Record for each task: completed (yes / with help / no), time, and quotes.

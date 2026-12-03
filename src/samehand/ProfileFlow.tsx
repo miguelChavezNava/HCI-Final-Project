@@ -1,7 +1,8 @@
 /**
  * Visitor screens before grouping (on the visitor's phone):
- *   Welcome (how it works + data use) → Create profile + email (Task 2) → Preview → Share
- *   → "Show this code at the scan table" → (hand scanned) → Waiting for your group
+ *   Welcome (how it works + data use) → Create profile (Task 2) → Preview → Share
+ *   → "Show this code at the scan table" → (hand scanned) → Waiting… → (group formed)
+ *   the same page turns into the group page by itself.
  */
 import { ChangeEvent, FormEvent, useRef, useState } from "react";
 import { statsOf, type Person, type ProfileFields, type State } from "./storeCore";
@@ -11,7 +12,6 @@ export type Draft = Required<{ [K in keyof ProfileFields]: string }>;
 
 export const emptyDraft: Draft = {
   name: "",
-  email: "",
   country: "",
   schoolYear: "",
   interests: "",
@@ -30,13 +30,6 @@ const fields: Array<{
   note?: string;
 }> = [
   { key: "name", label: "Name or nickname", placeholder: "What should your group call you?", required: true },
-  {
-    key: "email",
-    label: "Email",
-    placeholder: "you@university.edu",
-    required: true,
-    note: "Only used to send you your group. Never shown to other visitors, deleted after the event.",
-  },
   { key: "country", label: "Where you’re from", placeholder: "Country, city — or skip it" },
   { key: "schoolYear", label: "School year / program", placeholder: "Freshman, Master’s, PhD…" },
   { key: "interests", label: "Your interests", placeholder: "Separate with commas: cooking, soccer, film" },
@@ -48,7 +41,7 @@ const fields: Array<{
 const experienceSteps = [
   {
     title: "Create a profile",
-    body: "Right here on your phone. Only a name and an email are needed — everything else is optional. You’ll preview exactly what your group sees before you share it, and only your group sees it. Your email is only used to send you your group.",
+    body: "Right here on your phone. Only a name or nickname is needed — everything else is optional. You’ll preview exactly what your group sees before you share it, and only your group sees it.",
   },
   {
     title: "Scan your hand",
@@ -56,7 +49,7 @@ const experienceSteps = [
   },
   {
     title: "Get your group",
-    body: "Groups of 3–4 form automatically as people finish scanning. This page updates by itself, and we also email you your group number and who’s in it.",
+    body: "Groups of 3–4 form automatically as people finish scanning. Keep this page open: the moment your group is ready, it turns into your group page — group number, sign colour and who’s in it.",
   },
   {
     title: "Share an experience",
@@ -64,7 +57,7 @@ const experienceSteps = [
   },
   {
     title: "Connect with others",
-    body: "Come back to the table with your photos to claim your group’s prize. Your hand measurement, profile and email are deleted when the event ends — or any time with “Leave quietly” at the bottom of the page.",
+    body: "Come back to the table with your photos to claim your group’s prize. Your hand measurement and profile are deleted when the event ends — or any time with “Leave quietly” at the bottom of the page.",
   },
 ];
 
@@ -186,15 +179,8 @@ export function EditProfile({
   const fileInput = useRef<HTMLInputElement>(null);
   const [touched, setTouched] = useState(false);
   const missingName = !draft.name.trim();
-  const badEmail = !EMAIL_RE.test(draft.email.trim());
   const errorFor = (key: string) =>
-    !touched
-      ? ""
-      : key === "name" && missingName
-        ? "Add a name or nickname so your group knows who you are."
-        : key === "email" && badEmail
-          ? "Add a valid email — that’s how we send you your group."
-          : "";
+    touched && key === "name" && missingName ? "Add a name or nickname so your group knows who you are." : "";
 
   const choosePhoto = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -210,7 +196,7 @@ export function EditProfile({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setTouched(true);
-    if (!missingName && !badEmail) onPreview();
+    if (!missingName) onPreview();
   };
 
   return (
@@ -220,8 +206,8 @@ export function EditProfile({
           <p className="eyebrow">CREATE YOUR PROFILE</p>
           <h1>A little about you.</h1>
           <p className="intro-copy">
-            Only your group will see this. Everything except a name and email is optional — leave a
-            field empty and it won’t be shown. You’ll see a preview before anything is shared.
+            Only your group will see this. Everything except a name is optional — leave a field empty
+            and it won’t be shown. You’ll see a preview before anything is shared.
           </p>
         </header>
 
@@ -274,11 +260,8 @@ export function EditProfile({
                 <input
                   value={draft[field.key]}
                   placeholder={field.placeholder}
-                  type={field.key === "email" ? "email" : "text"}
-                  inputMode={field.key === "email" ? "email" : undefined}
-                  autoComplete={field.key === "email" ? "email" : field.key === "name" ? "nickname" : undefined}
-                  autoCapitalize={field.key === "email" ? "none" : undefined}
-                  maxLength={field.key === "name" ? 40 : field.key === "email" ? 120 : 160}
+                  autoComplete={field.key === "name" ? "nickname" : undefined}
+                  maxLength={field.key === "name" ? 40 : 160}
                   aria-invalid={Boolean(errorFor(field.key))}
                   onChange={(event) => onChange({ ...draft, [field.key]: event.target.value })}
                 />
@@ -348,17 +331,12 @@ export function PreviewProfile({
 
         <ProfileDetails person={draft} />
 
-        <p className="sh-private-note">
-          Not shown to anyone: your email <strong>{draft.email.trim()}</strong> — we only use it to send you
-          your group.
-        </p>
-
         {error && <p className="sh-error">{error}</p>}
         <div className="profile-actions">
           <ActionButton onClick={onEdit}>Edit profile</ActionButton>
           <ActionButton
             tone="orange"
-            disabled={busy || !draft.name.trim() || !EMAIL_RE.test(draft.email.trim())}
+            disabled={busy || !draft.name.trim()}
             onClick={async () => {
               setBusy(true);
               setError("");
@@ -377,8 +355,6 @@ export function PreviewProfile({
     </main>
   );
 }
-
-export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /** After sharing, before the hand is scanned: the visitor shows this code at the table. */
 export function ScanCodeScreen({ me, onEdit }: { me: Person; onEdit: () => void }) {
@@ -430,7 +406,8 @@ export function WaitingScreen({ me, state, onEdit }: { me: Person; state: State;
           <span>
             Thanks, {me.name ?? "friend"}! We’re matching you with {state.settings.targetSize - 1 > 2 ? "2–3" : "a few"}{" "}
             people with a similar hand size. Groups form as people finish scanning — usually within a
-            few minutes. This page updates by itself, and we’ll email your group to {me.email ?? "you"}.
+            few minutes. <strong>Keep this page open</strong> — it changes to your group page by itself
+            the moment your group is ready.
           </span>
         </header>
 

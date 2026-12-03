@@ -5,10 +5,11 @@
  *
  * Live event flow:
  *   1. A visitor scans the join QR on the big screen → "join" creates their record.
- *   2. On their phone they fill in a profile (with email) → "profile".
+ *   2. On their phone they fill in a profile → "profile".
  *   3. At the table the demonstrator picks them from the queue and scans their hand → "scan".
  *   4. Groups of 3–4 with similar hand sizes form automatically as people become ready
- *      (see autoGroupStep), or the facilitator groups by hand. Groups are emailed.
+ *      (see autoGroupStep), or the facilitator groups by hand. Each waiting phone
+ *      switches to its group page by itself.
  *   5. Each group does the scavenger hunt and claims its prize.
  */
 import { GROUP_COLORS, HUNT_BONUS, HUNT_ITEMS } from "./content";
@@ -19,7 +20,6 @@ export type Person = {
   handLength?: number; // inches, set by the scan station
   handWidth?: number;
   name?: string;
-  email?: string;
   country?: string;
   schoolYear?: string;
   interests?: string;
@@ -31,8 +31,6 @@ export type Person = {
   profileAt?: number;
   scannedAt?: number;
   hasProfile: boolean;
-  emailSentAt?: number;
-  emailError?: string;
   icebreakersAsked?: number;
   icebreakersPassed?: number;
 };
@@ -68,12 +66,11 @@ export type State = {
   groups: Group[];
   hunts: Record<string, HuntProgress>; // keyed by group label
   settings: Settings;
-  emailReady?: boolean; // server has email configured (filled in by the server)
 };
 
 export type ProfileFields = Pick<
   Person,
-  "name" | "email" | "country" | "schoolYear" | "interests" | "skills" | "about" | "funFact" | "photo"
+  "name" | "country" | "schoolYear" | "interests" | "skills" | "about" | "funFact" | "photo"
 >;
 
 export type Op =
@@ -85,7 +82,6 @@ export type Op =
   | { type: "replaceGroups"; groups: Group[] }
   | { type: "assign"; id: string; group: string }
   | { type: "settings"; settings: Partial<Settings> }
-  | { type: "emailStatus"; id: string; sentAt?: number; error?: string }
   | { type: "hunt"; group: string; item: string; found: boolean }
   | { type: "claim"; group: string }
   | { type: "icebreaker"; id: string; action: "next" | "pass" }
@@ -99,7 +95,6 @@ export const ADMIN_OPS: ReadonlyArray<Op["type"]> = [
   "replaceGroups",
   "assign",
   "settings",
-  "emailStatus",
   "seed",
   "clear",
 ];
@@ -115,7 +110,6 @@ export const emptyState = (): State => ({
 });
 
 const HUNT_IDS = new Set([...HUNT_ITEMS.map((item) => item.id), HUNT_BONUS.id]);
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function nextId(people: Person[]): string {
   const highest = people.reduce((max, person) => {
@@ -161,14 +155,11 @@ export function applyOp(state: State, op: Op): { state: State; result?: unknown 
       if (!exists(op.id)) throw new Error("We couldn’t find you — please scan the join code again.");
       const p = op.profile;
       if (!clean(p.name, 40)) throw new Error("Please add a name or nickname.");
-      const email = clean(p.email, 120)?.toLowerCase();
-      if (!email || !EMAIL_RE.test(email)) throw new Error("Please add a valid email so we can send you your group.");
       const people = state.people.map((person) =>
         person.id === op.id
           ? {
               ...person,
               name: clean(p.name, 40),
-              email,
               country: clean(p.country, 60),
               schoolYear: clean(p.schoolYear, 40),
               interests: clean(p.interests, 160),
@@ -205,7 +196,7 @@ export function applyOp(state: State, op: Op): { state: State; result?: unknown 
     }
 
     case "leave": {
-      // "Leave quietly": removes the person AND their hand measurement and email.
+      // "Leave quietly": removes the person AND their hand measurement.
       const people = state.people.filter((person) => person.id !== op.id);
       const groups = state.groups.map((group) => {
         const memberIds = group.memberIds.filter((id) => id !== op.id);
@@ -240,13 +231,6 @@ export function applyOp(state: State, op: Op): { state: State; result?: unknown 
       s.minSize = Math.min(Math.max(Math.round(s.minSize), 2), s.targetSize);
       s.maxWaitMin = Math.min(Math.max(Number(s.maxWaitMin) || 0, 0), 30);
       return { state: bump({ ...state, settings: s }) };
-    }
-
-    case "emailStatus": {
-      const people = state.people.map((person) =>
-        person.id === op.id ? { ...person, emailSentAt: op.sentAt, emailError: op.error } : person,
-      );
-      return { state: bump({ ...state, people }) };
     }
 
     case "hunt": {
@@ -439,7 +423,7 @@ const PUBLIC_FIELDS = [
 
 /**
  * The slice of state sent to a visitor's phone: their own record, their group and
- * its members' shared profiles (no emails, hand sizes or tokens), their group's hunt,
+ * its members' shared profiles (no hand sizes or tokens), their group's hunt,
  * and anonymous counts. Everything else stays on the event laptop.
  */
 export function visitorView(state: State, meId: string | null): State {
@@ -461,7 +445,6 @@ export function visitorView(state: State, meId: string | null): State {
     groups: group ? [group] : [],
     hunts: group && state.hunts[group.label] ? { [group.label]: state.hunts[group.label] } : {},
     settings: state.settings,
-    emailReady: state.emailReady,
     // Anonymous counts for the waiting screen and the big welcome screen.
     stats: {
       joined: state.people.length,

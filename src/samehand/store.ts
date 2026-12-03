@@ -234,22 +234,6 @@ export function useMyId(): string | null {
   return id;
 }
 
-/** Laptop-only helpers for email (server mode). */
-export async function adminPost(path: "/api/test-email" | "/api/resend", body: unknown) {
-  const response = await fetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const json = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(json.error ?? "Something went wrong.");
-  if (json.state) {
-    cache = json.state;
-    emit();
-  }
-  return json;
-}
-
 /* ------------------------------------------------------------ demo seeding */
 
 const DEMO_PEOPLE = [
@@ -269,7 +253,7 @@ const DEMO_PEOPLE = [
 
 /**
  * Adds demo visitors so grouping can be rehearsed. They are already scanned and have a
- * profile, but NO email (so nobody real gets mail). Real-time grouping picks them up.
+ * profile. Real-time grouping picks them up.
  */
 export function seedDemo(howMany = 8) {
   const offset = cache.people.length;

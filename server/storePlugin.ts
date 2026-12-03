@@ -3,8 +3,6 @@
  *
  *   GET  /api/state       the state this device may see
  *   POST /api/op          apply one operation (see src/samehand/storeCore.ts)
- *   POST /api/test-email  { to } — send a test email (event laptop only)
- *   POST /api/resend      { id } — resend someone's group email (event laptop only)
  *
  * Who may do what:
  *   - The event laptop itself (requests from localhost: scan station, dashboard) sees
@@ -14,7 +12,8 @@
  *     and may only change its own profile / its own group's hunt.
  *
  * Real-time grouping runs here every few seconds (and after every change), so groups
- * form even if nobody has the dashboard open. Newly grouped people get an email.
+ * form even if nobody has the dashboard open. Each waiting phone polls and switches to its
+ * group page the moment its group forms.
  *
  * Data is kept in memory and mirrored to server/.data/samehand.json (git-ignored).
  */
@@ -36,8 +35,6 @@ import {
   type Person,
   type State,
 } from "../src/samehand/storeCore";
-import { groupEmail, testEmail } from "./groupEmail";
-import { sendMail, type MailConfig } from "./mailer";
 
 const DATA_DIR = path.resolve(process.cwd(), "server", ".data");
 const DATA_FILE = path.join(DATA_DIR, "samehand.json");
@@ -85,8 +82,7 @@ function send(res: ServerResponse, status: number, payload: unknown) {
   res.end(JSON.stringify(payload));
 }
 
-export function samehandStore(options: { mail?: MailConfig | null } = {}): Plugin {
-  const mail = options.mail ?? null;
+export function samehandStore(): Plugin {
   let state = load();
   let lanUrl: string | null = null;
   let port = "";
@@ -103,38 +99,12 @@ export function samehandStore(options: { mail?: MailConfig | null } = {}): Plugi
     }
   };
 
-  const phoneLink = () => {
-    const ip = lanAddress();
-    const base = ip ? `http://${ip}${port ? `:${port}` : ""}` : lanUrl;
-    return base ? `${base}/samehand.html#/` : null;
-  };
-
-  const emailPerson = async (id: string) => {
-    const person = state.people.find((p) => p.id === id);
-    const group = person ? groupOf(state, person.id) : undefined;
-    if (!mail || !person?.email || !group) return;
-    const members = group.memberIds
-      .map((mid) => state.people.find((p) => p.id === mid))
-      .filter((p): p is Person => Boolean(p));
-    try {
-      await sendMail(mail, { to: person.email, ...groupEmail(person, group, members, phoneLink()) });
-      apply({ type: "emailStatus", id, sentAt: Date.now() }, false);
-    } catch (e) {
-      apply({ type: "emailStatus", id, error: e instanceof Error ? e.message : String(e) }, false);
-    }
-  };
-
-  /** Applies an op, then any automatic grouping, and emails whoever just got a group. */
-  function apply(op: Op, regroup = true): unknown {
-    const before = new Map(state.people.map((p) => [p.id, groupOf(state, p.id)?.label]));
+  /** Applies an op, then any automatic grouping. */
+  function apply(op: Op): unknown {
     const out = applyOp(state, op);
     state = out.state;
-    if (regroup) runAutoGroup();
+    runAutoGroup();
     persist();
-    for (const p of state.people) {
-      const now = groupOf(state, p.id)?.label;
-      if (now && now !== before.get(p.id)) void emailPerson(p.id);
-    }
     return out.result;
   }
 
@@ -145,15 +115,8 @@ export function samehandStore(options: { mail?: MailConfig | null } = {}): Plugi
   // Groups also form while nobody touches anything (people who have waited long enough).
   setInterval(() => {
     const before = state.version;
-    const groupedBefore = new Map(state.people.map((p) => [p.id, groupOf(state, p.id)?.label]));
     runAutoGroup();
-    if (state.version !== before) {
-      persist();
-      for (const p of state.people) {
-        const now = groupOf(state, p.id)?.label;
-        if (now && now !== groupedBefore.get(p.id)) void emailPerson(p.id);
-      }
-    }
+    if (state.version !== before) persist();
   }, TICK_MS).unref();
 
   const personFromToken = (req: IncomingMessage) => {
@@ -162,8 +125,7 @@ export function samehandStore(options: { mail?: MailConfig | null } = {}): Plugi
   };
 
   const viewFor = (req: IncomingMessage): State => {
-    const full = { ...state, emailReady: Boolean(mail) };
-    return isEventLaptop(req) ? full : visitorView(full, personFromToken(req)?.id ?? null);
+    return isEventLaptop(req) ? state : visitorView(state, personFromToken(req)?.id ?? null);
   };
 
   /** Checks a phone only touches its own record and its own group. */
@@ -207,23 +169,8 @@ export function samehandStore(options: { mail?: MailConfig | null } = {}): Plugi
         // A phone that just joined should immediately see its own record.
         const view = laptop
           ? viewFor(req)
-          : visitorView({ ...state, emailReady: Boolean(mail) }, op.type === "join" ? (result?.id ?? null) : (personFromToken(req)?.id ?? null));
+          : visitorView(state, op.type === "join" ? (result?.id ?? null) : (personFromToken(req)?.id ?? null));
         return send(res, 200, { state: view, result: body });
-      }
-
-      if (url === "/api/test-email" && req.method === "POST") {
-        if (!laptop) return send(res, 403, { error: "Only the event laptop can do that." });
-        if (!mail) return send(res, 400, { error: "Email isn’t set up yet (see README → Email)." });
-        const { to } = JSON.parse(await readBody(req)) as { to: string };
-        await sendMail(mail, { to, ...testEmail() });
-        return send(res, 200, { ok: true });
-      }
-
-      if (url === "/api/resend" && req.method === "POST") {
-        if (!laptop) return send(res, 403, { error: "Only the event laptop can do that." });
-        const { id } = JSON.parse(await readBody(req)) as { id: string };
-        await emailPerson(id);
-        return send(res, 200, { state: viewFor(req) });
       }
 
       return send(res, 404, { error: "Not found" });

@@ -797,17 +797,6 @@ button.sh-member:focus-visible {
   line-height: 1.4;
 }
 
-.sh-private-note {
-  margin: 4px 0 0;
-  padding: 10px 14px;
-  border-radius: 12px;
-  background: #eef1f9;
-  color: #33406a;
-  font-size: 13.5px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
 .sh-landing-action {
   max-width: 360px;
   margin-top: 28px;
@@ -1024,41 +1013,6 @@ button.sh-member:focus-visible {
   font-size: 14px;
 }
 
-.sh-mail-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
-  margin: 0 0 18px;
-  padding: 14px 18px;
-  border-radius: 14px;
-  background: #e6f4ec;
-  color: #1f3b33;
-  font-size: 14px;
-}
-
-.sh-mail-banner.is-off {
-  background: #fff4e0;
-}
-
-.sh-mail-banner p {
-  margin: 0;
-}
-
-.sh-mail-test {
-  display: flex;
-  gap: 8px;
-}
-
-.sh-mail-test input {
-  min-width: 200px;
-  padding: 8px 10px;
-  border: 1px solid #c9cfdf;
-  border-radius: 8px;
-  background: #fff;
-}
-
 .sh-host-switch {
   align-items: flex-start;
 }
@@ -1103,15 +1057,7 @@ button.sh-member:focus-visible {
 }
 
 .sh-host-table--wait .dev-row {
-  grid-template-columns: 64px 1fr 1.4fr 58px 1.3fr 92px;
-}
-
-.sh-cell-email {
-  overflow: hidden;
-  color: #52695f;
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  grid-template-columns: 70px 1.3fr 64px 1.4fr 100px;
 }
 
 .sh-cell-actions {
@@ -1134,35 +1080,6 @@ button.sh-member:focus-visible {
 .sh-badge--done {
   background: #e6f4ec;
   color: #1d7a4a;
-}
-
-.sh-mail {
-  color: #52695f;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.sh-mail--sent {
-  color: #1d7a4a;
-}
-
-.sh-mail--error {
-  color: #c0321a;
-}
-
-.sh-mail--none {
-  color: #999;
-}
-
-.sh-mail-resend {
-  margin-left: 4px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #110e94;
-  font-size: 12px;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 .sh-host-group .dev-group-members li {

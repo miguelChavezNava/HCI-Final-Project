@@ -299,7 +299,7 @@ export default function ScanStation() {
               Your hand: <strong>{person.handLength?.toFixed(1)} in</strong>. Check your phone — it now
               shows you’re waiting for a group.{" "}
               {person.hasProfile
-                ? "We’ll email you your group as soon as it forms."
+                ? "Keep your page open — it shows your group as soon as it forms."
                 : "Finish your profile on your phone so we can group you."}
             </p>
             <div className="sh-narrow">

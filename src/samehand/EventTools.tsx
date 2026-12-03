@@ -25,13 +25,13 @@ export function BigScreen() {
             <strong>Scan this code</strong> with your phone camera
           </li>
           <li>
-            <strong>Make a short profile</strong> (name + email)
+            <strong>Make a short profile</strong> on your phone
           </li>
           <li>
             <strong>Scan your hand</strong> at the table
           </li>
           <li>
-            <strong>Get your group</strong> of 3–4 by email — then do the photo scavenger hunt together!
+            <strong>Your phone shows your group</strong> of 3–4 — then do the photo scavenger hunt together!
           </li>
         </ol>
         <p className="sh-bigscreen-stats" aria-live="polite">
@@ -152,10 +152,10 @@ export function PrintKit() {
           </p>
         </div>
         <ol className="sh-sheet-steps">
-          <li>Scan the code above with your phone and make a short profile (name + email).</li>
+          <li>Scan the code above with your phone and make a short profile.</li>
           <li>Read how your data is used (below), then show your code at the scanner.</li>
           <li>Place your hand flat on the scanner.</li>
-          <li>Get your group of 3–4 by email and on your phone — then do the photo scavenger hunt together.</li>
+          <li>Keep the page open: it shows your group of 3–4 when it’s ready — then do the photo scavenger hunt together.</li>
         </ol>
         <div className="sh-sheet-box">
           <p>
@@ -167,7 +167,7 @@ export function PrintKit() {
           </p>
           <p>
             <strong>Who sees it:</strong> only the organizers. Your group sees only the profile you
-            choose to share — never your email or hand size.
+            choose to share — never your hand size.
           </p>
           <p>
             <strong>Kept:</strong> until the event ends, then deleted. You can leave and delete it any
