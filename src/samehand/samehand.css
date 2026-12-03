@@ -1,0 +1,206 @@
+/* SameHand prototype styles. Loaded only by samehand.html, after src/index.css.
+ * New classes are prefixed "sh-" so nothing in the original app is affected. */
+
+/* ---------------------------------------------------------------- shared */
+
+.sh-header-group,
+.sh-header-label {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-family: "Alexandria:SemiBold", sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sh-header-group {
+  color: #fff;
+}
+
+.sh-header-label {
+  background: #eef1f9;
+  color: #110e94;
+}
+
+.sh-leave-link {
+  margin-top: 6px;
+  color: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sh-offline {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: 10px 16px;
+  background: #c0321a;
+  color: #fff;
+  font-size: 14px;
+  text-align: center;
+}
+
+.sh-note {
+  color: #52695f;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.sh-button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.action-button:disabled {
+  cursor: not-allowed;
+  filter: grayscale(0.6) opacity(0.55);
+  transform: none;
+}
+
+.sh-avatar {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #dfe6f7;
+  color: #110e94;
+  font-family: "Alexandria:SemiBold", sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  object-fit: cover;
+}
+
+.sh-portrait {
+  display: grid;
+  place-items: center;
+  background: #dfe6f7;
+  color: #110e94;
+  font-family: "Alata:Regular", sans-serif;
+  font-size: 56px;
+}
+
+/* ---------------------------------------------------------- scan station */
+
+.sh-scan-page {
+  width: min(100%, 760px);
+  margin: 0 auto;
+  padding: 32px 24px 56px;
+}
+
+.sh-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 16px;
+  padding: 32px;
+  border: 1px solid #e0e6d9;
+  border-radius: 24px;
+  background: #fcfaf5;
+}
+
+.sh-card h1 {
+  color: #110e94;
+  font-family: "Alata:Regular", sans-serif;
+  font-size: clamp(30px, 6vw, 40px);
+  line-height: 1.1;
+}
+
+.sh-card--center {
+  align-items: center;
+  text-align: center;
+}
+
+.sh-narrow {
+  width: min(100%, 420px);
+  text-align: left;
+}
+
+.sh-facts {
+  display: grid;
+  gap: 14px;
+  margin: 6px 0;
+}
+
+.sh-facts li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #eef1f9;
+}
+
+.sh-facts strong {
+  color: #110e94;
+  font-family: "Alexandria:SemiBold", sans-serif;
+  font-size: 14px;
+}
+
+.sh-facts span {
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.sh-hand {
+  position: relative;
+  display: grid;
+  width: 160px;
+  height: 160px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 32px;
+  background: #eef1f9;
+  font-size: 84px;
+}
+
+.sh-beam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background: linear-gradient(90deg, transparent, #d84528, transparent);
+  animation: sh-sweep 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes sh-sweep {
+  from {
+    top: 6%;
+  }
+  to {
+    top: 90%;
+  }
+}
+
+.sh-success {
+  color: #2f8a57;
+  font-family: "Alexandria:SemiBold", sans-serif;
+  font-size: 16px;
+}
+
+.sh-qr {
+  width: 260px;
+  height: 260px;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.sh-link {
+  max-width: 100%;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.sh-link a {
+  color: #110e94;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sh-beam {
+    animation: none;
+    top: 48%;
+  }
+}
