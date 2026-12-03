@@ -268,7 +268,11 @@ export default function HostDashboard() {
             onClick={groupNewArrivals}
             disabled={pool.length === 0}
           >
-            <span>Group {pool.length} new arrival{pool.length === 1 ? "" : "s"}</span>
+            <span>
+              {pool.length === 0
+                ? "No one waiting to group"
+                : `Group ${pool.length} new arrival${pool.length === 1 ? "" : "s"}`}
+            </span>
             <Arrow />
           </button>
           <p className="dev-note">

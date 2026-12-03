@@ -82,6 +82,12 @@ function start() {
   window.addEventListener("storage", (event) => {
     if (event.key === LOCAL_KEY) void refresh();
   });
+  // Phones slow down timers while the screen is locked or the tab is hidden;
+  // catch up immediately when the visitor comes back.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void refresh();
+  });
+  window.addEventListener("online", () => void refresh());
 }
 
 /** Sends one operation; resolves with the operation's result (e.g. the new Person). */
