@@ -204,3 +204,69 @@
     top: 48%;
   }
 }
+
+/* ------------------------------------------------------- profile + waiting */
+
+.sh-optional,
+.sh-required {
+  margin-left: 6px;
+  color: #8a9a90;
+  font-family: "Alexandria:Regular", sans-serif;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.sh-required {
+  color: #d84528;
+}
+
+.sh-error {
+  color: #c0321a;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.field input[aria-invalid="true"] {
+  border-color: #c0321a;
+}
+
+.sh-photo-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.sh-waiting {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 24px 0;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: #eef1f9;
+  color: #110e94;
+  font-size: 15px;
+}
+
+.sh-waiting-dot {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+  border-radius: 50%;
+  background: #d84528;
+  animation: sh-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes sh-pulse {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.7);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sh-waiting-dot {
+    animation: none;
+  }
+}
