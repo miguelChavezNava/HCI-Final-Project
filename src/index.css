@@ -82,6 +82,7 @@
 .profile-page,
 .person-page,
 .matching-page,
+.waiting-page,
 .activity-page {
   width: min(100%, 680px);
   margin: 0 auto;
@@ -222,6 +223,18 @@
   padding: 15px 14px;
 }
 
+.field-required {
+  color: #d84528;
+  font-family: "Alexandria:Medium", sans-serif;
+  font-weight: 500;
+}
+
+.field-error {
+  color: #a62d16;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
 .field input::placeholder,
 .field textarea::placeholder {
   color: #52695f;
@@ -267,7 +280,12 @@
     filter 150ms ease;
 }
 
-.action-button:hover {
+.action-button:disabled {
+  cursor: wait;
+  filter: grayscale(0.25) brightness(1.1);
+}
+
+.action-button:hover:not(:disabled) {
   filter: brightness(1.08);
   transform: translateY(-1px);
 }
@@ -1204,6 +1222,7 @@ html {
   .profile-page,
   .person-page,
   .matching-page,
+  .waiting-page,
   .activity-page {
     width: min(100%, 880px);
     padding-right: 32px;
@@ -1262,6 +1281,102 @@ html {
   .matching-page {
     width: min(100%, 1000px);
   }
+}
+
+/* ---------- Submit errors, loading note, waiting screen ---------- */
+
+.form-error {
+  margin-top: 20px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #fbe4df;
+  color: #a62d16;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.status-note {
+  display: flex;
+  width: min(100%, 420px);
+  flex-direction: column;
+  gap: 18px;
+  margin: 0 auto;
+  padding: 72px 24px;
+  color: #626573;
+  font-size: 15px;
+  text-align: center;
+}
+
+.waiting-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 24px;
+  padding: 32px 24px;
+  border-radius: 12px;
+  background: #e6ecef;
+  text-align: center;
+}
+
+.waiting-slots {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.waiting-slot {
+  width: 20px;
+  height: 20px;
+  border: 2px solid #110e94;
+  border-radius: 50%;
+  background: transparent;
+  transition: background-color 300ms ease;
+}
+
+.waiting-slot--filled {
+  background: #110e94;
+}
+
+.waiting-slot:not(.waiting-slot--filled) {
+  animation: waiting-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes waiting-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waiting-slot:not(.waiting-slot--filled) {
+    animation: none;
+  }
+}
+
+.waiting-card h2 {
+  color: #110e94;
+  font-family: "Alata:Regular", sans-serif;
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.waiting-card p {
+  color: #626573;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+/* Keep the red error border even while the field is focused. */
+.field input[aria-invalid="true"],
+.field input[aria-invalid="true"]:focus {
+  border-color: #d84528;
+  box-shadow: 0 0 0 3px rgba(216, 69, 40, 0.14);
 }
 
 /* ============================================================= */
@@ -1630,4 +1745,48 @@ html {
     grid-template-columns: 0.9fr 1.2fr 0.7fr 0.9fr;
     font-size: 12px;
   }
+}
+
+.dev-ghost-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (min-width: 900px) {
+  .dev-page {
+    width: min(100%, 880px);
+    padding-right: 32px;
+    padding-left: 32px;
+  }
+}
+
+/* Facilitator shortcut in the footer */
+
+.site-footer-link {
+  color: #525d69;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.site-footer-link:hover {
+  color: #110e94;
+}
+
+.site-footer-link:focus-visible {
+  outline: 3px solid rgba(17, 14, 148, 0.24);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Shown when a facilitator resets the session while someone is mid-way through */
+
+.reset-notice {
+  width: min(100% - 48px, 680px);
+  margin: 20px auto 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #fbe9d8;
+  color: #7a3b12;
+  font-size: 14px;
+  line-height: 1.4;
 }

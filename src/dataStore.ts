@@ -1,26 +1,29 @@
 /**
  * Shared data store for the HCI group project.
  *
- * Everything lives in the browser's localStorage so that the different screens
- * built by different teammates all read and write the SAME data on one laptop
- * during the live event:
+ * Everything lives on the shared server (server/api.js), so every device sees the same
+ * people and groups:
  *
  *   - The hand-scan / QR screen calls `registerPerson()` when someone scans in.
  *   - The "create your profile" screen calls `saveProfile()` when they submit.
- *   - This dev / facilitator screen reads everyone and runs the grouping.
+ *   - The dev / facilitator screen reads everyone and creates the groups.
  *
- * When the real database is ready, only the bodies of the functions in this
- * file need to change (e.g. point reads/writes at Firebase/Supabase/an API).
- * No screen that imports from here has to change.
+ * Every function that talks to the server is async: use `await`.
+ *
+ * Groups are permanent once created. Running the grouping again only creates NEW groups
+ * for people who aren't in a group yet (see `buildGroups` and `saveGroups`).
  */
 
+import { request } from "./api";
+
 export type Person = {
-  id: string; // assigned after the hand scan + QR step, e.g. "P-007"
-  handLength: number; // inches
+  id: string; // assigned when they check in, e.g. "P-007"
+  handLength: number | null; // inches; null if they never did a hand scan
   name?: string;
   country?: string;
   schoolYear?: string;
   interests?: string;
+  about?: string;
   funFact?: string;
   registeredAt: number;
   hasProfile: boolean;
@@ -29,134 +32,129 @@ export type Person = {
 export type Group = {
   label: string; // "Group 01"
   members: Person[];
-  minHand: number;
-  maxHand: number;
+  minHand: number | null;
+  maxHand: number | null;
 };
 
 export type GroupingDriver = "count" | "size";
 
 export type GroupingResult = {
-  createdAt: number;
+  createdAt: number; // when the most recent run happened
   driver: GroupingDriver;
   value: number;
-  groups: Group[];
+  groups: Group[]; // every group created so far, oldest first
 };
 
-const PEOPLE_KEY = "hci.people.v1";
-const GROUPS_KEY = "hci.groups.v1";
-const STORE_EVENT = "hci:store"; // fired for same-tab listeners
+/* ------------------------------------------------------------------ live updates */
 
-/* ---------------------------------------------------------------- helpers */
+const listeners = new Set<() => void>();
+const POLL_MS = 2000;
 
-function read<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
+function notify() {
+  listeners.forEach((listener) => listener());
 }
 
-function write(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-    // Notify listeners in THIS tab (the native "storage" event only fires in
-    // other tabs). Cross-tab updates come through the "storage" event.
-    window.dispatchEvent(new CustomEvent(STORE_EVENT, { detail: { key } }));
-  } catch {
-    // Storage full or blocked (private mode) — fail quietly so the UI keeps working.
-  }
-}
-
-/** Subscribe to any change in the store (same tab or another tab). */
+/**
+ * Calls back right after any change made here, every couple of seconds for changes made
+ * elsewhere, and immediately when the tab becomes visible again (browsers slow timers down in
+ * background tabs, so this keeps a dashboard tab fresh the moment you switch back to it).
+ */
 export function subscribe(callback: () => void): () => void {
-  const sameTab = () => callback();
-  const otherTab = (event: StorageEvent) => {
-    if (event.key === PEOPLE_KEY || event.key === GROUPS_KEY) callback();
+  listeners.add(callback);
+  const timer = window.setInterval(callback, POLL_MS);
+  const onVisible = () => {
+    if (document.visibilityState === "visible") callback();
   };
-  window.addEventListener(STORE_EVENT, sameTab);
-  window.addEventListener("storage", otherTab);
+  document.addEventListener("visibilitychange", onVisible);
+  window.addEventListener("focus", callback);
   return () => {
-    window.removeEventListener(STORE_EVENT, sameTab);
-    window.removeEventListener("storage", otherTab);
+    listeners.delete(callback);
+    window.clearInterval(timer);
+    document.removeEventListener("visibilitychange", onVisible);
+    window.removeEventListener("focus", callback);
   };
 }
 
 /* ------------------------------------------------------------------ people */
 
-export function getPeople(): Person[] {
-  return read<Person[]>(PEOPLE_KEY, []);
-}
-
-function savePeople(people: Person[]) {
-  write(PEOPLE_KEY, people);
-}
-
-function nextId(people: Person[]): string {
-  const highest = people.reduce((max, person) => {
-    const n = Number.parseInt(person.id.replace(/\D/g, ""), 10);
-    return Number.isFinite(n) && n > max ? n : max;
-  }, 0);
-  return `P-${String(highest + 1).padStart(3, "0")}`;
+export function getPeople(): Promise<Person[]> {
+  return request<Person[]>("/api/people");
 }
 
 /**
- * Called by the hand-scan / QR screen: records a new check-in with their hand
- * length and returns the assigned ID (to encode into the QR code / show them).
+ * Called by the hand-scan / QR screen: records a new check-in (with their hand length, if
+ * known) and returns the person, including the assigned ID to put in the QR code.
  */
-export function registerPerson(handLength: number): Person {
-  const people = getPeople();
-  const person: Person = {
-    id: nextId(people),
-    handLength,
-    registeredAt: Date.now(),
-    hasProfile: false,
-  };
-  savePeople([...people, person]);
+export async function registerPerson(handLength?: number): Promise<Person> {
+  const person = await request<Person>("/api/people", { method: "POST", body: { handLength } });
+  notify();
   return person;
 }
 
 /** Called by the profile screen once someone fills in and submits their profile. */
-export function saveProfile(
+export async function saveProfile(
   id: string,
-  profile: Pick<Person, "name" | "country" | "schoolYear" | "interests" | "funFact">,
-): void {
-  const people = getPeople().map((person) =>
-    person.id === id ? { ...person, ...profile, hasProfile: true } : person,
-  );
-  savePeople(people);
+  profile: Pick<Person, "name" | "country" | "schoolYear" | "interests" | "about" | "funFact">,
+): Promise<void> {
+  await request(`/api/people/${encodeURIComponent(id)}/profile`, {
+    method: "PUT",
+    body: { profile },
+  });
+  notify();
 }
 
-export function clearAll(): void {
-  write(PEOPLE_KEY, []);
-  write(GROUPS_KEY, null);
+/** Deletes every person and every group. */
+export async function clearAll(): Promise<void> {
+  await request("/api/people", { method: "DELETE" });
+  notify();
 }
 
 /* ------------------------------------------------------------------ groups */
 
-export function getGroups(): GroupingResult | null {
-  return read<GroupingResult | null>(GROUPS_KEY, null);
-}
-
-export function saveGroups(result: GroupingResult): void {
-  write(GROUPS_KEY, result);
+export function getGroups(): Promise<GroupingResult | null> {
+  return request<GroupingResult | null>("/api/groups");
 }
 
 /**
- * Builds groups by clustering people with similar HAND LENGTH (the core idea of
- * the project): sort everyone by hand length, then split that sorted line into
- * contiguous chunks so each group's hands are as close in size as possible.
+ * Adds the groups in `result` to the existing ones. Existing groups are never changed, and the
+ * server refuses the request if anyone in it is already in a group.
+ */
+export async function saveGroups(result: GroupingResult): Promise<void> {
+  await request("/api/groups", {
+    method: "POST",
+    body: {
+      driver: result.driver,
+      value: result.value,
+      groups: result.groups.map((group) => ({ memberIds: group.members.map((m) => m.id) })),
+    },
+  });
+  notify();
+}
+
+/**
+ * Builds groups by clustering people with similar HAND LENGTH (the core idea of the project):
+ * sort everyone by hand length, then split that sorted line into contiguous chunks so each
+ * group's hands are as close in size as possible. People with no hand length go last.
  *
  * `driver` chooses which knob the facilitator set:
  *   - "count": make exactly `value` groups.
  *   - "size":  aim for `value` people per group (number of groups is computed).
+ *
+ * `startAt` is how many groups already exist, so new labels continue the numbering.
+ * Pass only people who aren't in a group yet.
  */
 export function buildGroups(
   people: Person[],
   driver: GroupingDriver,
   value: number,
+  startAt = 0,
 ): GroupingResult {
-  const sorted = [...people].sort((a, b) => a.handLength - b.handLength);
+  const sorted = [...people].sort((a, b) => {
+    if (a.handLength === b.handLength) return a.registeredAt - b.registeredAt;
+    if (a.handLength === null) return 1;
+    if (b.handLength === null) return -1;
+    return a.handLength - b.handLength;
+  });
   const total = sorted.length;
 
   let numGroups: number;
@@ -176,12 +174,12 @@ export function buildGroups(
     const size = base + (g < remainder ? 1 : 0);
     const members = sorted.slice(index, index + size);
     index += size;
-    const hands = members.map((m) => m.handLength);
+    const hands = members.map((m) => m.handLength).filter((h): h is number => h !== null);
     groups.push({
-      label: `Group ${String(g + 1).padStart(2, "0")}`,
+      label: `Group ${String(startAt + g + 1).padStart(2, "0")}`,
       members,
-      minHand: hands.length ? Math.min(...hands) : 0,
-      maxHand: hands.length ? Math.max(...hands) : 0,
+      minHand: hands.length ? Math.min(...hands) : null,
+      maxHand: hands.length ? Math.max(...hands) : null,
     });
   }
 
@@ -190,45 +188,40 @@ export function buildGroups(
 
 /* -------------------------------------------------------------- demo seeding */
 
-const DEMO_NAMES = [
-  ["Mina", "South Korea", "Sophomore", "Film, Hiking"],
-  ["Dayo", "Nigeria", "Junior", "Soccer, Cooking"],
-  ["Théo", "France", "Senior", "Music, Cycling"],
-  ["Priya", "India", "Freshman", "Dance, Reading"],
-  ["Jun", "Japan", "Junior", "Gaming, Ramen"],
-  ["Ana", "Brazil", "Sophomore", "Capoeira, Art"],
-  ["Omar", "Egypt", "Senior", "Chess, Travel"],
-  ["Lena", "Germany", "Freshman", "Photography, Coffee"],
-  ["Sofia", "Mexico", "Junior", "Baking, Volleyball"],
-  ["Wei", "China", "Sophomore", "Calligraphy, Tennis"],
-  ["Amara", "Ghana", "Senior", "Fashion, Poetry"],
-  ["Ivan", "Ukraine", "Junior", "Coding, Climbing"],
+const DEMO_PEOPLE = [
+  ["Mina", "South Korea", "Sophomore", "Film, Hiking", "I can solve a Rubik’s cube in a minute."],
+  ["Dayo", "Nigeria", "Junior", "Soccer, Cooking", "I’ve met three presidents."],
+  ["Théo", "France", "Senior", "Music, Cycling", "I once cycled across Spain."],
+  ["Priya", "India", "Freshman", "Dance, Reading", "I’ve read every Harry Potter book twice."],
+  ["Jun", "Japan", "Junior", "Gaming, Ramen", "I can eat ramen faster than anyone."],
+  ["Ana", "Brazil", "Sophomore", "Capoeira, Art", "I can draw with both hands."],
+  ["Omar", "Egypt", "Senior", "Chess, Travel", "I’ve visited 14 countries."],
+  ["Lena", "Germany", "Freshman", "Photography, Coffee", "I can name any coffee by smell."],
+  ["Sofia", "Mexico", "Junior", "Baking, Volleyball", "I once baked 100 cookies in a day."],
+  ["Wei", "China", "Sophomore", "Calligraphy, Tennis", "I can write my name in five scripts."],
+  ["Amara", "Ghana", "Senior", "Fashion, Poetry", "I’ve performed on stage in two languages."],
+  ["Ivan", "Ukraine", "Junior", "Coding, Climbing", "I can climb a rope with no feet."],
 ];
 
-/** Fills the store with demo registrants so the dashboard can be tested/demoed. */
-export function seedDemo(howMany = 10): void {
-  const existing = getPeople();
-  const people = [...existing];
+/** Fills the server with demo registrants so the dashboard can be tested/demoed. */
+export async function seedDemo(howMany = 10): Promise<void> {
+  const start = (await getPeople()).length;
   for (let i = 0; i < howMany; i += 1) {
-    const template = DEMO_NAMES[(existing.length + i) % DEMO_NAMES.length];
-    const id = nextId(people);
+    const template = DEMO_PEOPLE[(start + i) % DEMO_PEOPLE.length];
     // Hand lengths roughly 6.3"–8.3"
     const handLength = Math.round((6.3 + Math.random() * 2) * 10) / 10;
-    const giveProfile = Math.random() > 0.25; // most, but not all, have a profile yet
-    people.push({
-      id,
-      handLength,
-      registeredAt: Date.now() - (howMany - i) * 60000,
-      hasProfile: giveProfile,
-      ...(giveProfile
-        ? {
-            name: template[0],
-            country: template[1],
-            schoolYear: template[2],
-            interests: template[3],
-          }
-        : {}),
-    });
+    const person = await registerPerson(handLength);
+    if (Math.random() > 0.25) {
+      // most, but not all, have a profile yet
+      await saveProfile(person.id, {
+        name: template[0],
+        country: template[1],
+        schoolYear: template[2],
+        interests: template[3],
+        about: "",
+        funFact: template[4],
+      });
+    }
   }
-  savePeople(people);
+  notify();
 }

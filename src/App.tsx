@@ -1,70 +1,85 @@
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import DevScreen from "./DevScreen";
+import { registerPerson, saveProfile } from "./dataStore";
+import {
+  NotFoundError,
+  fetchStatus,
+  type GroupInfo,
+  type GroupMember,
+  type ProfileFields,
+  type QueueInfo,
+  type ParticipantStatus,
+} from "./api";
 
-type Screen = "home" | "edit" | "profile" | "matching" | "person" | "activity" | "dev";
+type Screen = "home" | "edit" | "profile" | "waiting" | "matching" | "person" | "activity" | "dev";
 
-type Profile = {
-  name: string;
-  country: string;
-  schoolYear: string;
-  interests: string;
-  about: string;
-  funFact: string;
-  photo: string;
+// The photo stays on the visitor's device; only the text fields are shared with the group.
+type Profile = ProfileFields & { photo: string };
+
+const emptyProfile: Profile = {
+  name: "",
+  country: "",
+  schoolYear: "",
+  interests: "",
+  about: "",
+  funFact: "",
+  photo: "",
 };
 
-type GroupMember = {
-  id: "amina" | "daniel";
-  name: string;
-  initials: string;
-  country: string;
-  schoolYear: string;
-  interests: string;
-  funFact: string;
+const formatGroupNumber = (number: number) => String(number).padStart(2, "0");
+const firstWord = (name: string) => name.trim().split(/\s+/)[0] || "";
+const toTags = (interests: string) =>
+  interests
+    .split(/[,&]/)
+    .map((tag) => tag.trim())
+    .filter(Boolean)
+    .slice(0, 2);
+
+// The hand-scan / QR step can send visitors here as  https://…/?id=P-007  so their profile is
+// attached to the check-in the facilitator already sees. Anything else is ignored.
+const idFromLink = (): string | null => {
+  const id = new URLSearchParams(window.location.search).get("id")?.trim() ?? "";
+  return /^[A-Za-z0-9-]{1,20}$/.test(id) ? id : null;
 };
 
-const initialProfile: Profile = {
-  name: "Alex Morgan",
-  country: "Argentina",
-  schoolYear: "Sophomore",
-  interests: "Hiking, cooking & discovering new cafés",
-  about:
-    "I love getting outdoors, sharing a good meal and meeting new people. Always up for a weekend walk or trying something new!",
-  funFact: "I’ve visited 10 different countries!",
-  photo: "/assets/78220.png",
-};
-
-const groupMembers: GroupMember[] = [
-  {
-    id: "amina",
-    name: "Amina",
-    initials: "AM",
-    country: "The Philippines",
-    schoolYear: "Junior",
-    interests: "Cooking, Music, Movies",
-    funFact: "I can sleep through any noise.",
+// Remembers who this browser tab is, so a refresh doesn't lose its place in the queue.
+const SAVED_ID_KEY = "interactive-profile:participant";
+const savedId = {
+  read: () => {
+    try {
+      return sessionStorage.getItem(SAVED_ID_KEY);
+    } catch {
+      return null;
+    }
   },
-  {
-    id: "daniel",
-    name: "Daniel",
-    initials: "DA",
-    country: "Canada",
-    schoolYear: "Senior",
-    interests: "Photography, Games",
-    funFact: "I can do a back flip!",
+  write: (id: string) => {
+    try {
+      sessionStorage.setItem(SAVED_ID_KEY, id);
+    } catch {
+      /* storage unavailable: the visitor just can't resume after a refresh */
+    }
   },
-];
+  clear: () => {
+    try {
+      sessionStorage.removeItem(SAVED_ID_KEY);
+    } catch {
+      /* ignore */
+    }
+  },
+};
 
 const fields: Array<{
   key: Exclude<keyof Profile, "photo">;
   label: string;
   placeholder: string;
   multiline?: boolean;
+  required?: boolean;
 }> = [
   {
     key: "name",
     label: "Your name",
     placeholder: "What should your group call you?",
+    required: true,
   },
   {
     key: "country",
@@ -119,21 +134,23 @@ const experienceSteps = [
 ];
 
 const huntItems = [
-  "Something red",
-  "A plant or flower",
-  "An item that starts with W",
-  "Something really small",
-  "Something that makes you smile",
+  "A small car",
+  "A rubber ducky",
+  "A plastic doll",
+  "A sport ball",
+  "A gold keychain",
 ];
 
 /* ---------- Routing (hash-based, so it works on any static host) ---------- */
 
-type Route = { screen: Screen; person?: GroupMember };
+type Route = { screen: Screen; personId?: string };
 
 const paths = {
   home: "/",
   edit: "/create",
   profile: "/profile",
+  waiting: "/waiting",
+  dev: "/dev",
   matching: "/group",
   activity: "/activity",
 } as const;
@@ -145,14 +162,14 @@ function parseHash(): Route {
       return { screen: "edit" };
     case "profile":
       return { screen: "profile" };
-    case "activity":
-      return { screen: "activity" };
     case "dev":
       return { screen: "dev" };
-    case "group": {
-      const person = groupMembers.find((member) => member.id === parts[1]);
-      return person ? { screen: "person", person } : { screen: "matching" };
-    }
+    case "waiting":
+      return { screen: "waiting" };
+    case "activity":
+      return { screen: "activity" };
+    case "group":
+      return parts[1] ? { screen: "person", personId: parts[1] } : { screen: "matching" };
     default:
       return { screen: "home" };
   }
@@ -179,21 +196,23 @@ function useRoute(): Route {
 
 /* ---------- One-way flow: visitors can only be in the section they have reached ---------- */
 
-// Level 0 = welcome, 1 = profile, 2 = group, 3 = activity.
+// Level 0 = welcome, 1 = profile, 2 = waiting for a match, 3 = group, 4 = activity.
 const stepLevel: Record<Screen, number> = {
   home: 0,
   edit: 1,
   profile: 1,
-  matching: 2,
-  person: 2,
-  activity: 3,
-  dev: 0, // not part of the visitor flow; handled separately below
+  waiting: 2,
+  matching: 3,
+  person: 3,
+  activity: 4,
+  dev: 0, // not part of the visitor flow; handled separately in App
 };
 
 // Where a visitor lands if they try to reach any section other than their current one.
 const levelEntry: Array<{ screen: Screen; path: string }> = [
   { screen: "home", path: paths.home },
   { screen: "edit", path: paths.edit },
+  { screen: "waiting", path: paths.waiting },
   { screen: "matching", path: paths.matching },
   { screen: "activity", path: paths.activity },
 ];
@@ -202,10 +221,11 @@ const pageTitles: Record<Screen, string> = {
   home: "The Experience",
   edit: "Create your profile",
   profile: "Your profile",
+  waiting: "Finding your group",
+  dev: "Facilitator dashboard",
   matching: "Your group",
   person: "Group member",
   activity: "Photo scavenger hunt",
-  dev: "Facilitator dashboard",
 };
 
 function SiteHeader() {
@@ -218,12 +238,23 @@ function SiteHeader() {
   );
 }
 
-function SiteFooter() {
+function SiteFooter({ screen }: { screen: Screen }) {
   return (
     <footer className="site-footer">
       <div className="site-footer-inner">
         <p>HCI Group Project</p>
         <p>Need a hand? Find a facilitator nearby.</p>
+        {/* Facilitator shortcut: only on the start page, plus a way back from the dashboard. */}
+        {screen === "home" && (
+          <a className="site-footer-link" href={`#${paths.dev}`}>
+            Facilitator dashboard
+          </a>
+        )}
+        {screen === "dev" && (
+          <a className="site-footer-link" href={`#${paths.home}`}>
+            ← Back to start
+          </a>
+        )}
       </div>
     </footer>
   );
@@ -241,15 +272,22 @@ function ActionButton({
   children,
   tone = "blue",
   type = "button",
+  disabled = false,
   onClick,
 }: {
   children: React.ReactNode;
   tone?: "blue" | "orange";
   type?: "button" | "submit";
+  disabled?: boolean;
   onClick?: () => void;
 }) {
   return (
-    <button className={`action-button action-button--${tone}`} type={type} onClick={onClick}>
+    <button
+      className={`action-button action-button--${tone}`}
+      type={type}
+      disabled={disabled}
+      onClick={onClick}
+    >
       <span>{children}</span>
       <Arrow />
     </button>
@@ -308,13 +346,28 @@ function EditProfile({
   onChange,
   onView,
   onCreate,
+  error,
+  nameMissing,
+  submitting,
 }: {
   profile: Profile;
   onChange: (profile: Profile) => void;
   onView: () => void;
   onCreate: () => void;
+  error: string;
+  nameMissing: boolean;
+  submitting: boolean;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+
+  // When a submit is attempted without a name, bring the visitor to that field.
+  useEffect(() => {
+    if (nameMissing) {
+      nameInput.current?.focus();
+      nameInput.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }, [nameMissing]);
 
   const updateField = (key: Exclude<keyof Profile, "photo">, value: string) => {
     onChange({ ...profile, [key]: value });
@@ -382,30 +435,51 @@ function EditProfile({
         </section>
 
         <div className="fields">
-          {fields.map((field) => (
-            <label className="field" key={field.key}>
-              <span className="field-label">{field.label}</span>
-              {field.multiline ? (
-                <textarea
-                  value={profile[field.key]}
-                  placeholder={field.placeholder}
-                  onChange={(event) => updateField(field.key, event.target.value)}
-                />
-              ) : (
-                <input
-                  value={profile[field.key]}
-                  placeholder={field.placeholder}
-                  onChange={(event) => updateField(field.key, event.target.value)}
-                />
-              )}
-            </label>
-          ))}
+          {fields.map((field) => {
+            const invalid = field.key === "name" && nameMissing;
+            return (
+              <label className="field" key={field.key}>
+                <span className="field-label">
+                  {field.label}
+                  {field.required && <span className="field-required"> · Required</span>}
+                </span>
+                {field.multiline ? (
+                  <textarea
+                    value={profile[field.key]}
+                    placeholder={field.placeholder}
+                    onChange={(event) => updateField(field.key, event.target.value)}
+                  />
+                ) : (
+                  <input
+                    ref={field.key === "name" ? nameInput : undefined}
+                    value={profile[field.key]}
+                    placeholder={field.placeholder}
+                    aria-required={field.required || undefined}
+                    aria-invalid={invalid || undefined}
+                    aria-describedby={invalid ? "name-error" : undefined}
+                    onChange={(event) => updateField(field.key, event.target.value)}
+                  />
+                )}
+                {invalid && (
+                  <span className="field-error" id="name-error" role="alert">
+                    Please add your name so your group knows who you are.
+                  </span>
+                )}
+              </label>
+            );
+          })}
         </div>
+
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
 
         <div className="form-actions">
           <ActionButton onClick={onView}>View Profile</ActionButton>
-          <ActionButton type="submit" tone="orange">
-            Create my profile
+          <ActionButton type="submit" tone="orange" disabled={submitting}>
+            {submitting ? "Submitting…" : "Create my profile"}
           </ActionButton>
         </div>
       </form>
@@ -417,10 +491,14 @@ function OwnProfile({
   profile,
   onEdit,
   onCreate,
+  error,
+  submitting,
 }: {
   profile: Profile;
   onEdit: () => void;
   onCreate: () => void;
+  error: string;
+  submitting: boolean;
 }) {
   const display = (value: string) => value.trim() || "Not provided";
   const information = [
@@ -436,7 +514,7 @@ function OwnProfile({
     <main className="page-shell">
       <div className="profile-page">
         <header className="profile-hero">
-          <p className="profile-eyebrow">EXAMPLE PROFILE</p>
+          <p className="profile-eyebrow">YOUR PROFILE</p>
           <img
             className="profile-portrait"
             src={profile.photo || "/assets/78220.png"}
@@ -454,10 +532,16 @@ function OwnProfile({
           ))}
         </section>
 
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+
         <div className="profile-actions">
           <ActionButton onClick={onEdit}>Edit profile</ActionButton>
-          <ActionButton tone="orange" onClick={onCreate}>
-            Create my profile
+          <ActionButton tone="orange" disabled={submitting} onClick={onCreate}>
+            {submitting ? "Submitting…" : "Create my profile"}
           </ActionButton>
         </div>
       </div>
@@ -543,21 +627,78 @@ function MemberCard({
   );
 }
 
+function WaitingScreen({
+  queue,
+  connectionProblem,
+}: {
+  queue: QueueInfo | null;
+  connectionProblem: boolean;
+}) {
+  const waiting = Math.max(queue?.waiting ?? 1, 1);
+
+  return (
+    <main className="page-shell">
+      <div className="waiting-page">
+        <header className="matching-heading">
+          <p>FINDING YOUR GROUP</p>
+          <h1>
+            You’re in the queue.
+            <br />
+            Hang tight!
+          </h1>
+          <span>
+            Your profile has been shared. A facilitator will create the groups soon, and this page
+            will move on automatically. Keep it open.
+          </span>
+        </header>
+
+        <section className="waiting-card" role="status" aria-live="polite">
+          <div className="waiting-slots" aria-hidden="true">
+            {[0, 1, 2].map((index) => (
+              <span className="waiting-slot" key={index} />
+            ))}
+          </div>
+          <h2>
+            {waiting} {waiting === 1 ? "person is" : "people are"} waiting
+          </h2>
+          <p>
+            {connectionProblem
+              ? "We’re having trouble reaching the server. We’ll keep trying."
+              : "Waiting for the facilitator to create the groups…"}
+          </p>
+        </section>
+
+        <div className="facilitator-card">
+          <img className="facilitator-shape" src="/assets/34471.svg" alt="" />
+          <img className="facilitator-icon" src="/assets/7d92d.svg" alt="" />
+          <div>
+            <h2>Waiting a long time?</h2>
+            <p>
+              Show your screen to a facilitator nearby.
+              <br />
+              They can check the queue or help you join.
+            </p>
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+const avatarAssets = ["/assets/2c5c9.svg", "/assets/27b3f.svg", "/assets/27863.svg"];
+
 function MatchingScreen({
-  profile,
+  group,
   onPerson,
   onActivity,
 }: {
-  profile: Profile;
+  group: GroupInfo;
   onPerson: (person: GroupMember) => void;
   onActivity: () => void;
 }) {
-  const firstName = profile.name.trim().split(/\s+/)[0] || "Alex";
-  const ownTags = profile.interests
-    .split(/[,&]/)
-    .map((tag) => tag.trim())
-    .filter(Boolean)
-    .slice(0, 2);
+  const groupLabel = `Group ${formatGroupNumber(group.number)}`;
+  // You first, then everyone else in the order they joined.
+  const members = [...group.members].sort((a, b) => Number(b.isYou) - Number(a.isYou));
 
   return (
     <main className="page-shell">
@@ -570,13 +711,13 @@ function MatchingScreen({
             is ready.
           </h1>
           <span>
-            You’re in Group 03. Read the introductions, then find your group in the shared activity
-            area.
+            You’re in {groupLabel}. Read the introductions, then find your group in the shared
+            activity area.
           </span>
         </header>
 
         <div className="matching-info">
-          <InfoCard icon="/assets/cca06.svg" title="Find Group 03">
+          <InfoCard icon="/assets/cca06.svg" title={`Find ${groupLabel}`}>
             Look for those in your group!
             <br />
             Ask a facilitator to help you find your group.
@@ -590,32 +731,23 @@ function MatchingScreen({
         <section className="group-members">
           <div className="group-members-heading">
             <h2>Meet your group</h2>
-            <p>3 people · including you</p>
+            <p>{members.length} people · including you</p>
           </div>
           <div className="member-list">
-            <MemberCard
-              name={`${firstName} · you`}
-              initials={firstName.slice(0, 2).toUpperCase()}
-              tags={ownTags.length ? ownTags : ["Hiking", "Cooking"]}
-              fact={profile.funFact.trim() || "I’ve visited 10 different countries!"}
-              avatarAsset="/assets/2c5c9.svg"
-            />
-            <MemberCard
-              name="Amina"
-              initials="AM"
-              tags={["Cooking", "Music"]}
-              fact="I can sleep through any noise."
-              avatarAsset="/assets/27b3f.svg"
-              onClick={() => onPerson(groupMembers[0])}
-            />
-            <MemberCard
-              name="Daniel"
-              initials="DA"
-              tags={["Photography", "Games"]}
-              fact="I can do a back flip!"
-              avatarAsset="/assets/27863.svg"
-              onClick={() => onPerson(groupMembers[1])}
-            />
+            {members.map((member, index) => {
+              const name = firstWord(member.name) || "Guest";
+              return (
+                <MemberCard
+                  key={member.id}
+                  name={member.isYou ? `${name} · you` : name}
+                  initials={member.initials}
+                  tags={toTags(member.interests)}
+                  fact={member.funFact}
+                  avatarAsset={member.isYou ? avatarAssets[0] : avatarAssets[1 + (index % 2)]}
+                  onClick={member.isYou ? undefined : () => onPerson(member)}
+                />
+              );
+            })}
           </div>
         </section>
 
@@ -643,19 +775,21 @@ function MatchingScreen({
 }
 
 function PersonProfile({ person, onBack }: { person: GroupMember; onBack: () => void }) {
+  const display = (value: string) => value.trim() || "Not provided";
   const information = [
-    ["Your name", person.name],
-    ["Home Country", person.country],
-    ["School Year", person.schoolYear],
-    ["Your interests", person.interests],
-    ["Fun Fact", person.funFact],
+    ["Name", display(person.name)],
+    ["Home Country", display(person.country)],
+    ["School Year", display(person.schoolYear)],
+    ["Interests", display(person.interests)],
+    ["More Information", display(person.about)],
+    ["Fun Fact", display(person.funFact)],
   ];
 
   return (
     <main className="page-shell">
       <div className="person-page">
         <header className="person-hero">
-          <p className="profile-eyebrow">EXAMPLE PROFILE</p>
+          <p className="profile-eyebrow">GROUP MEMBER</p>
           <h1>{person.name}</h1>
         </header>
         <section
@@ -679,7 +813,7 @@ function PersonProfile({ person, onBack }: { person: GroupMember; onBack: () => 
   );
 }
 
-function ActivityScreen() {
+function ActivityScreen({ groupNumber }: { groupNumber: number }) {
   const [completed, setCompleted] = useState<boolean[]>(huntItems.map(() => false));
   const completedCount = completed.filter(Boolean).length;
 
@@ -693,7 +827,7 @@ function ActivityScreen() {
     <main className="page-shell">
       <div className="activity-page">
         <header className="activity-heading">
-          <p>GROUP 03 · SHARED ACTIVITY</p>
+          <p>GROUP {formatGroupNumber(groupNumber)} · SHARED ACTIVITY</p>
           <h1>
             Photo scavenger
             <br />
@@ -711,7 +845,8 @@ function ActivityScreen() {
           {[
             "Look for the five items around the venue.",
             "Take a photo of each thing you find.",
-            "Check it off, then return to the table.",
+            "Check it off and keep searching",
+            "Once you’re done, return to the table and claim a prize!",
           ].map((step, index) => (
             <div key={step}>
               <strong>{index + 1}</strong>
@@ -769,49 +904,239 @@ function ActivityScreen() {
 
 export default function App() {
   const requested = useRoute();
-  const [profile, setProfile] = useState<Profile>(initialProfile);
+  const [profile, setProfile] = useState<Profile>(emptyProfile);
   const [current, setCurrent] = useState(0);
 
-  // The facilitator dashboard lives outside the one-way visitor flow: it is always
-  // reachable at #/dev (and is never where a blocked visitor is sent).
-  const isDev = requested.screen === "dev";
+  const [participantId, setParticipantId] = useState<string | null>(null);
+  const [queue, setQueue] = useState<QueueInfo | null>(null);
+  const [group, setGroup] = useState<GroupInfo | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [nameMissing, setNameMissing] = useState(false);
+  const [connectionProblem, setConnectionProblem] = useState(false);
+  const [notice, setNotice] = useState("");
+  const currentRef = useRef(0);
+  currentRef.current = current;
 
-  // The flow only moves forward. Anything outside the current section (earlier or later) is
-  // not reachable: typed URLs, bookmarks, reloads and the browser's Back button all land on
-  // the section the visitor is currently in.
-  const blocked = !isDev && stepLevel[requested.screen] !== current;
-  const route: Route = blocked ? { screen: levelEntry[current].screen } : requested;
-
-  useEffect(() => {
-    if (blocked) window.location.replace(`#${levelEntry[current].path}`);
-  }, [blocked, current]);
-
-  useEffect(() => {
-    const title =
-      route.screen === "person" && route.person
-        ? `${route.person.name} · Your group`
-        : pageTitles[route.screen];
-    document.title = `${title} · Interactive Profile`;
-  }, [route.screen, route.person]);
+  // Who is this visitor? A scan / QR link (?id=…) wins, then whatever this tab remembers.
+  // If they already joined, pick up where they left off after a refresh.
+  const [startId] = useState<string | null>(() => {
+    const fromLink = idFromLink();
+    if (fromLink) savedId.write(fromLink);
+    return fromLink ?? savedId.read();
+  });
+  const [restoring, setRestoring] = useState(startId !== null);
+  const [restoreFailed, setRestoreFailed] = useState(false);
 
   const advance = (level: number, path: string) => {
+    setNotice("");
     setCurrent(level);
     navigate(path);
   };
+
+  // The server no longer has this visitor (the facilitator used "Clear all", or its data was
+  // deleted): forget everything and send them back to the start.
+  const resetSession = () => {
+    savedId.clear();
+    setParticipantId(null);
+    setQueue(null);
+    setGroup(null);
+    setProfile(emptyProfile);
+    setSubmitError("");
+    setNameMissing(false);
+    setConnectionProblem(false);
+    setCurrent(0);
+    setNotice("The session was reset by a facilitator. Please start again.");
+    // Drop any ?id=… from the address so this tab isn't re-linked to a check-in that is gone.
+    window.history.replaceState(null, "", window.location.pathname);
+    navigate(paths.home);
+  };
+
+  const applyStatus = (status: ParticipantStatus, move: (level: number, path: string) => void) => {
+    if (status.status === "matched") {
+      setGroup(status.group);
+      move(3, paths.matching);
+    } else if (status.status === "waiting") {
+      setQueue(status);
+      move(2, paths.waiting);
+    }
+  };
+
+  const restore = () => {
+    if (!startId) {
+      setRestoring(false);
+      return;
+    }
+    setRestoreFailed(false);
+    fetchStatus(startId)
+      .then((status) => {
+        setParticipantId(startId);
+        applyStatus(status, (level) => setCurrent(level));
+        setRestoring(false);
+      })
+      .catch((error) => {
+        if (error instanceof NotFoundError) {
+          // The server doesn't know this ID (for example its data was cleared).
+          savedId.clear();
+          setRestoring(false);
+        } else {
+          setRestoreFailed(true);
+        }
+      });
+  };
+
+  useEffect(restore, []);
+
+  // From the waiting screen onwards, keep checking in with the server. This moves a waiting
+  // visitor into their group the moment the facilitator creates it, and brings visitors back to
+  // the start if their data is cleared while they're on the waiting, group or activity screens.
+  const watching = participantId !== null && !restoring && current >= 2;
+  useEffect(() => {
+    if (!watching || !participantId) return;
+    let cancelled = false;
+    let timer: number | undefined;
+    const controller = new AbortController();
+
+    const poll = async () => {
+      try {
+        const status = await fetchStatus(participantId, controller.signal);
+        if (cancelled) return;
+        setConnectionProblem(false);
+        if (status.status === "matched") {
+          // Groups never change once created, so this only matters while still waiting.
+          if (currentRef.current === 2) {
+            setGroup(status.group);
+            advance(3, paths.matching);
+          }
+        } else if (status.status === "waiting") {
+          setQueue(status);
+        }
+      } catch (error) {
+        if (cancelled) return;
+        if (error instanceof NotFoundError) {
+          resetSession();
+          return;
+        }
+        setConnectionProblem(true);
+      }
+      timer = window.setTimeout(poll, 2500);
+    };
+
+    poll();
+    return () => {
+      cancelled = true;
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watching, participantId]);
+
+  // Save the profile on the shared server. If this visitor never checked in through the scan
+  // step, they're registered now (without a hand length).
+  const submitProfile = async () => {
+    if (submitting) return;
+    if (!profile.name.trim()) {
+      setNameMissing(true);
+      navigate(paths.edit);
+      return;
+    }
+    setNameMissing(false);
+    setSubmitting(true);
+    setSubmitError("");
+    try {
+      const { photo: _photo, ...fields } = profile;
+      const register = async () => {
+        try {
+          const person = await registerPerson();
+          savedId.write(person.id);
+          setParticipantId(person.id);
+          return person.id;
+        } catch (error) {
+          // A 404 here means the running server doesn't have the check-in endpoint at all.
+          if (error instanceof NotFoundError) {
+            throw new Error(
+              "the server doesn’t recognise check-ins. Check that vite.config.ts includes participantApi() and that server/api.js is the latest, then stop and restart pnpm dev",
+            );
+          }
+          throw error;
+        }
+      };
+
+      let id = participantId ?? (await register());
+      try {
+        await saveProfile(id, fields);
+      } catch (error) {
+        if (!(error instanceof NotFoundError)) throw error;
+        id = await register(); // the server forgot this ID: check in again
+        await saveProfile(id, fields);
+      }
+      applyStatus(await fetchStatus(id), advance);
+    } catch (error) {
+      console.error("Profile submit failed:", error);
+      const reason = error instanceof Error && error.message ? ` (${error.message})` : "";
+      setSubmitError(`We couldn’t submit your profile${reason}. Check your connection and try again.`);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // The facilitator dashboard lives outside the one-way visitor flow: it is always reachable
+  // at #/dev. For visitors, the flow only moves forward: anything outside the current section
+  // (earlier or later) is not reachable. Typed URLs, bookmarks, reloads and the browser's Back
+  // button all land on the section the visitor is currently in.
+  const isDev = requested.screen === "dev";
+  const person =
+    requested.screen === "person"
+      ? group?.members.find((member) => member.id === requested.personId)
+      : undefined;
+  const blocked =
+    !isDev && (stepLevel[requested.screen] !== current || (requested.screen === "person" && !person));
+  const route: Route = blocked ? { screen: levelEntry[current].screen } : requested;
+
+  useEffect(() => {
+    if (blocked && !restoring) window.location.replace(`#${levelEntry[current].path}`);
+  }, [blocked, current, restoring]);
+
+  useEffect(() => {
+    document.title = `${
+      route.screen === "person" && person ? `${person.name} · Your group` : pageTitles[route.screen]
+    } · Interactive Profile`;
+  }, [route.screen, person]);
 
   let page: React.ReactNode;
 
   if (route.screen === "dev") {
     page = <DevScreen />;
+  } else if (restoring) {
+    page = (
+      <main className="page-shell">
+        <div className="status-note" role="status">
+          {restoreFailed ? (
+            <>
+              <p>We couldn’t reach the server.</p>
+              <ActionButton onClick={restore}>Try again</ActionButton>
+            </>
+          ) : (
+            <p>Loading…</p>
+          )}
+        </div>
+      </main>
+    );
   } else if (route.screen === "home") {
     page = <HomeScreen onStart={() => advance(1, paths.edit)} />;
   } else if (route.screen === "edit") {
     page = (
       <EditProfile
         profile={profile}
-        onChange={setProfile}
+        onChange={(next) => {
+          setProfile(next);
+          if (next.name.trim()) setNameMissing(false);
+        }}
         onView={() => navigate(paths.profile)}
-        onCreate={() => advance(2, paths.matching)}
+        onCreate={submitProfile}
+        error={submitError}
+        nameMissing={nameMissing}
+        submitting={submitting}
       />
     );
   } else if (route.screen === "profile") {
@@ -819,28 +1144,41 @@ export default function App() {
       <OwnProfile
         profile={profile}
         onEdit={() => navigate(paths.edit)}
-        onCreate={() => advance(2, paths.matching)}
+        onCreate={submitProfile}
+        error={submitError}
+        submitting={submitting}
       />
     );
-  } else if (route.screen === "matching") {
+  } else if (route.screen === "waiting" && participantId) {
+    page = <WaitingScreen queue={queue} connectionProblem={connectionProblem} />;
+  } else if (route.screen === "matching" && group) {
     page = (
       <MatchingScreen
-        profile={profile}
-        onPerson={(person) => navigate(`/group/${person.id}`)}
-        onActivity={() => advance(3, paths.activity)}
+        group={group}
+        onPerson={(member) => navigate(`/group/${member.id}`)}
+        onActivity={() => advance(4, paths.activity)}
       />
     );
-  } else if (route.screen === "person" && route.person) {
-    page = <PersonProfile person={route.person} onBack={() => navigate(paths.matching)} />;
+  } else if (route.screen === "person" && person) {
+    page = <PersonProfile person={person} onBack={() => navigate(paths.matching)} />;
+  } else if (route.screen === "activity" && group) {
+    page = <ActivityScreen groupNumber={group.number} />;
   } else {
-    page = <ActivityScreen />;
+    page = null;
   }
 
   return (
     <div className="site">
       <SiteHeader />
-      <div className="site-content">{page}</div>
-      <SiteFooter />
+      <div className="site-content">
+        {notice && route.screen !== "dev" && (
+          <p className="reset-notice" role="status">
+            {notice}
+          </p>
+        )}
+        {page}
+      </div>
+      <SiteFooter screen={route.screen} />
     </div>
   );
 }

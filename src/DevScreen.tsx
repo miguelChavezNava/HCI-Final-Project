@@ -32,54 +32,120 @@ function initialsOf(person: Person): string {
   return person.id.replace(/\D/g, "").slice(-2) || "··";
 }
 
-function hand(value: number): string {
-  return `${value.toFixed(1)}"`;
+function hand(value: number | null): string {
+  return value === null ? "—" : `${value.toFixed(1)}"`;
 }
 
-/** Live data from the shared store, kept in sync as people check in / submit. */
+/** Live data from the shared server, kept in sync as people check in / submit. */
 function useStore() {
   const [people, setPeople] = useState<Person[]>([]);
   const [groups, setGroups] = useState<GroupingResult | null>(null);
+  const [connected, setConnected] = useState(true);
 
   useEffect(() => {
-    const refresh = () => {
-      setPeople(getPeople());
-      setGroups(getGroups());
+    let cancelled = false;
+    const refresh = async () => {
+      try {
+        const [nextPeople, nextGroups] = await Promise.all([getPeople(), getGroups()]);
+        if (cancelled) return;
+        setPeople(nextPeople);
+        setGroups(nextGroups);
+        setConnected(true);
+      } catch {
+        if (!cancelled) setConnected(false);
+      }
     };
     refresh();
-    return subscribe(refresh);
+    const unsubscribe = subscribe(refresh);
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, []);
 
-  return { people, groups };
+  return { people, groups, connected };
 }
 
 export default function DevScreen() {
-  const { people, groups } = useStore();
+  const { people, groups, connected } = useStore();
 
   const [driver, setDriver] = useState<GroupingDriver>("count");
   const [numGroups, setNumGroups] = useState(3);
   const [groupSize, setGroupSize] = useState(4);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
   const total = people.length;
   const withProfiles = people.filter((person) => person.hasProfile).length;
   const awaiting = total - withProfiles;
 
+  // Groups are permanent once created, so only people with a finished profile who are not in a
+  // group yet are available to group. Everyone else is left exactly where they are.
+  const groupedIds = useMemo(
+    () => new Set((groups?.groups ?? []).flatMap((group) => group.members.map((m) => m.id))),
+    [groups],
+  );
+  const ready = useMemo(
+    () => people.filter((person) => person.hasProfile && !groupedIds.has(person.id)),
+    [people, groupedIds],
+  );
+  const existingGroups = groups?.groups.length ?? 0;
+
   // Live read-out of what the OTHER knob works out to, so the facilitator can
   // see the trade-off before committing.
   const preview = useMemo(() => {
-    if (total === 0) return null;
+    if (ready.length === 0) return null;
     if (driver === "count") {
-      const g = Math.min(Math.max(Math.round(numGroups), 1), total);
-      return `≈ ${Math.ceil(total / g)} people per group`;
+      const g = Math.min(Math.max(Math.round(numGroups), 1), ready.length);
+      return `≈ ${Math.ceil(ready.length / g)} people per group`;
     }
     const s = Math.max(Math.round(groupSize), 1);
-    return `≈ ${Math.max(Math.ceil(total / s), 1)} groups`;
-  }, [driver, numGroups, groupSize, total]);
+    return `≈ ${Math.max(Math.ceil(ready.length / s), 1)} groups`;
+  }, [driver, numGroups, groupSize, ready.length]);
 
-  const runGrouping = () => {
-    if (total === 0) return;
-    const value = driver === "count" ? numGroups : groupSize;
-    saveGroups(buildGroups(people, driver, value));
+  const runGrouping = async () => {
+    if (ready.length === 0 || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const value = driver === "count" ? numGroups : groupSize;
+      await saveGroups(buildGroups(ready, driver, value, existingGroups));
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Couldn’t create the groups.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const addDemoPeople = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await seedDemo(8);
+    } catch {
+      setError("Couldn’t add the demo people.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const clearEverything = async () => {
+    if (
+      !window.confirm(
+        "Clear all check-ins and groups? Anyone who is waiting or already in a group will have to start over.",
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await clearAll();
+    } catch {
+      setError("Couldn’t clear the data.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -141,7 +207,7 @@ export default function DevScreen() {
                 <input
                   type="number"
                   min={1}
-                  max={Math.max(total, 1)}
+                  max={Math.max(ready.length, 1)}
                   value={numGroups}
                   onChange={(event) => setNumGroups(Number(event.target.value) || 1)}
                 />
@@ -152,25 +218,40 @@ export default function DevScreen() {
                 <input
                   type="number"
                   min={1}
-                  max={Math.max(total, 1)}
+                  max={Math.max(ready.length, 1)}
                   value={groupSize}
                   onChange={(event) => setGroupSize(Number(event.target.value) || 1)}
                 />
               </label>
             )}
-            <p className="dev-knob-readout">{preview ?? "Waiting for check-ins…"}</p>
+            <p className="dev-knob-readout">{preview ?? "No one is ready to group yet…"}</p>
           </div>
 
           <button
             type="button"
             className="action-button action-button--blue dev-run"
             onClick={runGrouping}
-            disabled={total === 0}
+            disabled={ready.length === 0 || busy}
           >
-            <span>{groups ? "Re-create groups" : "Create groups"}</span>
+            <span>{existingGroups > 0 ? "Group new arrivals" : "Create groups"}</span>
             <Arrow />
           </button>
-          <p className="dev-note">Grouped by hand length — closest sizes land together.</p>
+          <p className="dev-note">
+            {ready.length} ready to group · {groupedIds.size} already in groups. Grouped by hand
+            length — closest sizes land together.
+            {existingGroups > 0 &&
+              " Existing groups are locked: only people who aren’t in a group yet are added, in new groups."}
+          </p>
+          {!connected && (
+            <p className="dev-note" role="alert">
+              Can’t reach the server. Retrying…
+            </p>
+          )}
+          {error && (
+            <p className="dev-note" role="alert">
+              {error}
+            </p>
+          )}
         </section>
 
         {/* ---- Group results preview ---- */}
@@ -179,9 +260,9 @@ export default function DevScreen() {
             <div className="dev-section-heading">
               <h2>Group results</h2>
               <p>
-                {groups.groups.length} groups ·{" "}
+                {groups.groups.length} {groups.groups.length === 1 ? "group" : "groups"} · last run{" "}
                 {groups.driver === "count"
-                  ? `set to ${groups.value} groups`
+                  ? `set to ${groups.value} ${groups.value === 1 ? "group" : "groups"}`
                   : `aiming for ${groups.value} per group`}
               </p>
             </div>
@@ -192,8 +273,10 @@ export default function DevScreen() {
                   <header className="dev-group-head">
                     <h3>{group.label}</h3>
                     <span>
-                      {group.members.length} people · hands {hand(group.minHand)}–
-                      {hand(group.maxHand)}
+                      {group.members.length} people
+                      {group.minHand !== null && group.maxHand !== null
+                        ? ` · hands ${hand(group.minHand)}–${hand(group.maxHand)}`
+                        : ""}
                     </span>
                   </header>
                   <ul className="dev-group-members">
@@ -257,15 +340,19 @@ export default function DevScreen() {
         <section className="dev-tools" aria-label="Testing tools">
           <p className="dev-tools-label">Testing tools</p>
           <div className="dev-tools-row">
-            <button type="button" className="dev-ghost-button" onClick={() => seedDemo(8)}>
+            <button
+              type="button"
+              className="dev-ghost-button"
+              onClick={addDemoPeople}
+              disabled={busy}
+            >
               Add 8 demo people
             </button>
             <button
               type="button"
               className="dev-ghost-button dev-ghost-button--danger"
-              onClick={() => {
-                if (window.confirm("Clear all check-ins and groups?")) clearAll();
-              }}
+              onClick={clearEverything}
+              disabled={busy}
             >
               Clear all
             </button>

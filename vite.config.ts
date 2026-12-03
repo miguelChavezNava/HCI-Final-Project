@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import siteConfiguration from "./.figma/make/site.json";
+import { apiMiddleware } from "./server/api.js";
 
 // Vite config — https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
@@ -25,6 +26,7 @@ export default defineConfig(({ mode }) => {
       figmaReactRefreshBoundaryFallback(),
       figmaMakeKitPlugin({ storiesGlob: "/src/**/*.stories.{ts,tsx,js,jsx}" }),
       figmaLinkedPackageSourcemaps(),
+      participantApi(),
     ],
     resolve: {
       alias: {
@@ -486,6 +488,21 @@ function figmaLinkedPackageSourcemaps(): Plugin {
       });
       delete map.sourceRoot;
       return { code: code.replace(sourceMappingUrl, ""), map };
+    },
+  };
+}
+
+// Serves the shared people / groups API (server/api.js) from the dev and preview servers,
+// so `pnpm dev` is all you need while building. For real use, run `pnpm start` instead.
+function participantApi(): Plugin {
+  const api = apiMiddleware();
+  return {
+    name: "participant-api",
+    configureServer(server) {
+      server.middlewares.use(api);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(api);
     },
   };
 }
