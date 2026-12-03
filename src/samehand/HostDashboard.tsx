@@ -20,6 +20,8 @@ import {
   type Person,
   type State,
 } from "./store";
+import { qrDataUrl } from "./qr";
+import { phoneBaseUrl } from "./ScanStation";
 import { Arrow, initialsOf, inches } from "./ui";
 
 const time = (ms?: number) =>
@@ -180,6 +182,16 @@ export default function HostDashboard() {
               "● Single-device mode: no event server found, so data stays in this browser only."
             )}
           </p>
+          {mode === "server" && (
+            <div className="sh-sheet-qr">
+              <img src={qrDataUrl(`${phoneBaseUrl(lanUrl)}#/check`)} alt="QR code for the phone connection check" />
+              <p>
+                Before visitors arrive, scan this with a phone on the event Wi-Fi.
+                <br />
+                It should say “This phone is connected.”
+              </p>
+            </div>
+          )}
           <p className="sh-note">
             Open the <a href="#/scan">scan station</a> on the laptop by the scanner · Print{" "}
             <a href="#/print">signs and posters</a>

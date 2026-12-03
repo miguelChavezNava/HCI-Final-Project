@@ -11,6 +11,7 @@ import {
   type Draft,
 } from "./ProfileFlow";
 import { GroupScreen, MemberProfile } from "./GroupFlow";
+import { ConnectionCheck, PrintKit } from "./EventTools";
 import HostDashboard from "./HostDashboard";
 import { HuntScreen } from "./Hunt";
 import ScanStation from "./ScanStation";
@@ -32,10 +33,12 @@ import { navigate, OfflineBanner, SiteFooter, SiteHeader } from "./ui";
  * Organizer screens
  *   #/scan        laptop next to the hand scanner (Task 1)
  *   #/host        facilitator dashboard: rounds, latecomers, hunt progress, export
+ *   #/print       printable group signs, table poster, hunt hiding checklist
+ *   #/check       open on a phone to test it can reach the event laptop
  * ===================================================================== */
 
 export type Route =
-  | { screen: "home" | "edit" | "preview" | "group" | "activity" | "scan" | "host" }
+  | { screen: "home" | "edit" | "preview" | "group" | "activity" | "scan" | "host" | "print" | "check" }
   | { screen: "member"; memberId: string }
   | { screen: "claim"; id: string };
 
@@ -56,6 +59,10 @@ function parseHash(): Route {
       return { screen: "scan" };
     case "host":
       return { screen: "host" };
+    case "print":
+      return { screen: "print" };
+    case "check":
+      return { screen: "check" };
     default:
       return { screen: "home" };
   }
@@ -83,6 +90,8 @@ const titles: Record<Route["screen"], string> = {
   activity: "Photo scavenger hunt",
   scan: "Scan station",
   host: "Facilitator dashboard",
+  print: "Print kit",
+  check: "Connection check",
   claim: "Welcome",
 };
 
@@ -216,6 +225,8 @@ export default function App() {
   let page: ReactNode;
   if (route.screen === "scan") page = <ScanStation />;
   else if (route.screen === "host") page = <HostDashboard />;
+  else if (route.screen === "print") page = <PrintKit />;
+  else if (route.screen === "check") page = <ConnectionCheck />;
   else if (!loaded || route.screen === "claim") page = <LoadingScreen />;
   else if (!me) page = <LandingScreen removed={removed} unknownId={unknownId} />;
   else if (route.screen === "home") {
@@ -241,7 +252,7 @@ export default function App() {
     page = grouped(me, group, members, route, state);
   }
 
-  const organizer = route.screen === "scan" || route.screen === "host";
+  const organizer = ["scan", "host", "print", "check"].includes(route.screen);
 
   return (
     <div className="site">
