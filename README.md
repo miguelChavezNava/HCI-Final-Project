@@ -79,28 +79,46 @@ After picking the visitor, the scan station accepts a measurement in any of thes
 
 ## Email
 
-Group emails are sent by the event server itself (no extra package). Create a file named
-`.env.samehand.local` in the project folder. It is git-ignored by the existing `.env*` rule, so the
-password never gets committed:
+Once set up, the event server emails every visitor their group **automatically** the moment the
+group forms. Nothing to press. It needs no extra package. Set it up once on the event laptop:
+
+1. Use a team Gmail account for the event. Turn on **2-Step Verification**, then create an
+   **App password** at https://myaccount.google.com/apppasswords. Google shows 16 letters.
+2. In the project folder, run:
+
+   ```bash
+   node server/setup-email.ts
+   ```
+
+   It asks for the Gmail address and the app password (hidden while you type), sends a test email to
+   that address, and only then saves `.env.samehand.local`. That file is git-ignored by the `.env*`
+   rule and readable only by you, so the password never gets committed.
+3. Restart the event server. `#/host` now says **Email is on**. To send another test email from the
+   command line, run `node server/setup-email.ts --test`, or use **Send a test email** on `#/host`.
+
+Without this file everything still works, but groups are only shown on phones.
+
+<details><summary>Other providers / manual setup</summary>
+
+Choose "other" in the setup, or write `.env.samehand.local` yourself. The server needs SSL/TLS from
+the start (usually port 465):
 
 ```
 SAMEHAND_SMTP_HOST=smtp.gmail.com
 SAMEHAND_SMTP_PORT=465
 SAMEHAND_SMTP_USER=yourteam@gmail.com
-SAMEHAND_SMTP_PASS=abcd efgh ijkl mnop
-SAMEHAND_SMTP_FROM=SameHand <yourteam@gmail.com>
+SAMEHAND_SMTP_PASS=abcdefghijklmnop
+SAMEHAND_SMTP_FROM="SameHand <yourteam@gmail.com>"
 ```
 
-For Gmail, use a team account with 2-step verification and create an **App password**
-(Google Account → Security → App passwords). Use that password here, not the normal login.
-Restart the server. `#/host` then says **Email is on**; use **Send a test email** before the event.
-Without this file everything still works, but groups are only shown on phones.
+Outlook / Office 365 (STARTTLS on port 587) isn't supported. Use Gmail.
+</details>
 
 ## Event-day checklist
 
 **Before doors open**
 - [ ] Start the event server on the laptop. Keep the laptop plugged in and awake.
-- [ ] Set up email and send a test email from `#/host`.
+- [ ] Email: `node server/setup-email.ts` (once), restart, then **Send a test email** on `#/host`.
 - [ ] Open `#/check` on 2 phones (QR under "Phone connection check" on `#/host`). Both must say
       *"This phone is connected."* If not, see **Network** below.
 - [ ] Print `#/print`: the table poster (with the join QR), the hunt checklist, and one sign per
@@ -159,6 +177,7 @@ samehand.html                 entry page for the event prototype
 vite.samehand.config.ts       reuses vite.config.ts and adds the event server
 server/storePlugin.ts         GET /api/state, POST /api/op: shared state, who-sees-what, real-time grouping
 server/mailer.ts              minimal SMTP sender (no dependency)
+server/setup-email.ts         one-time email setup: asks, sends a test, saves .env.samehand.local
 server/groupEmail.ts          the "you're in Group 03" email
 src/samehand/
   storeCore.ts                state, operations and hand-size grouping (shared by browser + server)

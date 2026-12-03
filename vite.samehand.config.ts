@@ -40,7 +40,11 @@ function samehandHome(): Plugin {
 export default defineConfig((env) => {
   const base = (typeof baseConfig === "function" ? baseConfig(env) : baseConfig) as UserConfig;
   // Email settings come from .env.samehand.local (git-ignored); see README → Email.
-  const mail = mailConfigFrom({ ...loadEnv(env.mode, process.cwd(), "SAMEHAND_"), ...process.env });
+  // loadEnv("samehand") reads .env.samehand and .env.samehand.local; real env vars win.
+  const mail = mailConfigFrom({
+    ...loadEnv("samehand", process.cwd(), "SAMEHAND_"),
+    ...loadEnv(env.mode, process.cwd(), "SAMEHAND_"),
+  });
   return mergeConfig(base, {
     plugins: [samehandHome(), samehandStore({ mail })],
     server: { watch: { ignored: ["**/server/.data/**"] } },
