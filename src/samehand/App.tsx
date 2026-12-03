@@ -11,8 +11,9 @@ import {
   type Draft,
 } from "./ProfileFlow";
 import { GroupScreen, MemberProfile } from "./GroupFlow";
+import { HuntScreen } from "./Hunt";
 import ScanStation from "./ScanStation";
-import { dispatch, groupOf, setMyId, useMyId, useStore, type Group, type Person } from "./store";
+import { dispatch, groupOf, setMyId, useMyId, useStore, type Group, type Person, type State } from "./store";
 import { navigate, OfflineBanner, SiteFooter, SiteHeader } from "./ui";
 
 /* =====================================================================
@@ -25,13 +26,14 @@ import { navigate, OfflineBanner, SiteFooter, SiteHeader } from "./ui";
  *   #/profile     preview exactly what the group sees → share
  *   #/group       waiting → your group + icebreakers (Task 3, 4)
  *   #/group/P-002 a group member's profile
+ *   #/activity    shared photo scavenger hunt → prize (Task 4)
  *
  * Organizer screens
  *   #/scan        laptop next to the hand scanner (Task 1)
  * ===================================================================== */
 
 export type Route =
-  | { screen: "home" | "edit" | "preview" | "group" | "scan" }
+  | { screen: "home" | "edit" | "preview" | "group" | "activity" | "scan" }
   | { screen: "member"; memberId: string }
   | { screen: "claim"; id: string };
 
@@ -46,6 +48,8 @@ function parseHash(): Route {
       return { screen: "preview" };
     case "group":
       return parts[1] ? { screen: "member", memberId: parts[1].toUpperCase() } : { screen: "group" };
+    case "activity":
+      return { screen: "activity" };
     case "scan":
       return { screen: "scan" };
     default:
@@ -72,6 +76,7 @@ const titles: Record<Route["screen"], string> = {
   preview: "Preview your profile",
   group: "Your group",
   member: "Group member",
+  activity: "Photo scavenger hunt",
   scan: "Scan station",
   claim: "Welcome",
 };
@@ -114,7 +119,8 @@ function LoadingScreen() {
 }
 
 /** Screens a visitor reaches once they're in a group. */
-function grouped(me: Person, group: Group, members: Person[], route: Route): ReactNode {
+function grouped(me: Person, group: Group, members: Person[], route: Route, state: State): ReactNode {
+  if (route.screen === "activity") return <HuntScreen group={group} state={state} />;
   const showGroup = (
     <GroupScreen
       me={me}
@@ -226,7 +232,7 @@ export default function App() {
   } else if (!group) {
     page = <WaitingScreen me={me} state={state} onEdit={() => navigate("/create")} />;
   } else {
-    page = grouped(me, group, members, route);
+    page = grouped(me, group, members, route, state);
   }
 
   const organizer = route.screen === "scan";

@@ -47,3 +47,12 @@ export const ICEBREAKERS = [
   "What’s a skill you could teach someone in five minutes?",
   "Tea, coffee, or something else?",
 ];
+
+/** What groups get at the table. Change the wording once the team picks the prize. */
+export const PRIZE = {
+  main: "Show this screen at the table to collect your group’s prize.",
+  bonus: "You found the chameleon too — ask for the bonus prize!",
+};
+
+/** Where the hunt happens; keep it to one area so it doesn't feel daunting. */
+export const HUNT_AREA = "the activity area around the SameHand table";
