@@ -11,6 +11,7 @@ import {
   type Draft,
 } from "./ProfileFlow";
 import { GroupScreen, MemberProfile } from "./GroupFlow";
+import HostDashboard from "./HostDashboard";
 import { HuntScreen } from "./Hunt";
 import ScanStation from "./ScanStation";
 import { dispatch, groupOf, setMyId, useMyId, useStore, type Group, type Person, type State } from "./store";
@@ -30,10 +31,11 @@ import { navigate, OfflineBanner, SiteFooter, SiteHeader } from "./ui";
  *
  * Organizer screens
  *   #/scan        laptop next to the hand scanner (Task 1)
+ *   #/host        facilitator dashboard: rounds, latecomers, hunt progress, export
  * ===================================================================== */
 
 export type Route =
-  | { screen: "home" | "edit" | "preview" | "group" | "activity" | "scan" }
+  | { screen: "home" | "edit" | "preview" | "group" | "activity" | "scan" | "host" }
   | { screen: "member"; memberId: string }
   | { screen: "claim"; id: string };
 
@@ -52,6 +54,8 @@ function parseHash(): Route {
       return { screen: "activity" };
     case "scan":
       return { screen: "scan" };
+    case "host":
+      return { screen: "host" };
     default:
       return { screen: "home" };
   }
@@ -78,6 +82,7 @@ const titles: Record<Route["screen"], string> = {
   member: "Group member",
   activity: "Photo scavenger hunt",
   scan: "Scan station",
+  host: "Facilitator dashboard",
   claim: "Welcome",
 };
 
@@ -210,6 +215,7 @@ export default function App() {
 
   let page: ReactNode;
   if (route.screen === "scan") page = <ScanStation />;
+  else if (route.screen === "host") page = <HostDashboard />;
   else if (!loaded || route.screen === "claim") page = <LoadingScreen />;
   else if (!me) page = <LandingScreen removed={removed} unknownId={unknownId} />;
   else if (route.screen === "home") {
@@ -235,11 +241,11 @@ export default function App() {
     page = grouped(me, group, members, route, state);
   }
 
-  const organizer = route.screen === "scan";
+  const organizer = route.screen === "scan" || route.screen === "host";
 
   return (
     <div className="site">
-      <SiteHeader group={organizer ? undefined : group} label={organizer ? "Scan station" : undefined} />
+      <SiteHeader group={organizer ? undefined : group} label={organizer ? titles[route.screen] : undefined} />
       {offline && <OfflineBanner />}
       <div className="site-content">{page}</div>
       <SiteFooter onLeave={!organizer && me ? leave : undefined} />
