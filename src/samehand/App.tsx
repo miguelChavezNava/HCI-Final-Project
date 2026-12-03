@@ -6,47 +6,52 @@ import {
   loadDraft,
   PreviewProfile,
   saveDraft,
+  ScanCodeScreen,
   WaitingScreen,
   WelcomeScreen,
   type Draft,
 } from "./ProfileFlow";
 import { GroupScreen, MemberProfile } from "./GroupFlow";
-import { ConnectionCheck, PrintKit } from "./EventTools";
+import { BigScreen, ConnectionCheck, PrintKit } from "./EventTools";
 import HostDashboard from "./HostDashboard";
 import { HuntScreen } from "./Hunt";
 import ScanStation from "./ScanStation";
-import { dispatch, groupOf, setMyId, useMyId, useStore, type Group, type Person, type State } from "./store";
-import { navigate, OfflineBanner, SiteFooter, SiteHeader } from "./ui";
+import { dispatch, groupOf, joinEvent, setMyId, useMyId, useStore, type Group, type Person, type State } from "./store";
+import { ActionButton, navigate, OfflineBanner, SiteFooter, SiteHeader } from "./ui";
 
 /* =====================================================================
  * SameHand routes (hash-based, so it works on any static host)
  *
- * Visitor (their phone, opened from the QR code)
- *   #/p/P-007     remembers "I am P-007" on this phone, then →
+ * Visitor (their phone, opened from the join QR on the big screen / poster)
+ *   #/join        joins the event: gets a code (P-007) + a secret kept on this phone
  *   #/            welcome: how it works + how data is used
- *   #/create      write a profile (Task 2)
+ *   #/create      write a profile incl. email (Task 2)
  *   #/profile     preview exactly what the group sees → share
- *   #/group       waiting → your group + icebreakers (Task 3, 4)
+ *   #/group       "show code P-007 at the scan table" → waiting → your group (Task 3, 4)
  *   #/group/P-002 a group member's profile
  *   #/activity    shared photo scavenger hunt → prize (Task 4)
  *
- * Organizer screens
- *   #/scan        laptop next to the hand scanner (Task 1)
+ * Organizer screens (on the event laptop)
+ *   #/welcome     big screen / projector: join QR + live counts
+ *   #/scan        laptop next to the hand scanner: pick the visitor, scan (Task 1)
  *   #/host        facilitator dashboard: rounds, latecomers, hunt progress, export
  *   #/print       printable group signs, table poster, hunt hiding checklist
  *   #/check       open on a phone to test it can reach the event laptop
  * ===================================================================== */
 
 export type Route =
-  | { screen: "home" | "edit" | "preview" | "group" | "activity" | "scan" | "host" | "print" | "check" }
-  | { screen: "member"; memberId: string }
-  | { screen: "claim"; id: string };
+  | {
+      screen: "home" | "join" | "edit" | "preview" | "group" | "activity" | "welcome" | "scan" | "host" | "print" | "check";
+    }
+  | { screen: "member"; memberId: string };
 
 function parseHash(): Route {
   const parts = window.location.hash.replace(/^#/, "").split("/").filter(Boolean);
   switch (parts[0]) {
-    case "p":
-      return parts[1] ? { screen: "claim", id: parts[1].toUpperCase() } : { screen: "home" };
+    case "join":
+      return { screen: "join" };
+    case "welcome":
+      return { screen: "welcome" };
     case "create":
       return { screen: "edit" };
     case "profile":
@@ -83,6 +88,8 @@ function useRoute(): Route {
 
 const titles: Record<Route["screen"], string> = {
   home: "The Experience",
+  join: "Joining",
+  welcome: "Welcome",
   edit: "Create your profile",
   preview: "Preview your profile",
   group: "Your group",
@@ -92,20 +99,19 @@ const titles: Record<Route["screen"], string> = {
   host: "Facilitator dashboard",
   print: "Print kit",
   check: "Connection check",
-  claim: "Welcome",
 };
 
-function LandingScreen({ removed, unknownId }: { removed: boolean; unknownId: string | null }) {
+function LandingScreen({ removed, joinError }: { removed: boolean; joinError: string }) {
   const heading = removed
     ? "Your data has been deleted."
-    : unknownId
-      ? "We couldn’t find that code."
+    : joinError
+      ? "We couldn’t sign you in."
       : "Meet people who share your hand size.";
   const body = removed
-    ? "Thanks for stopping by. Your hand measurement and profile are gone. You can scan again any time at the table."
-    : unknownId
-      ? `The code ${unknownId} isn’t checked in (it may have been cleared). Ask a facilitator, or scan your hand again at the table.`
-      : "Start at the scan table: read what the scanner records, place your hand, then scan the QR code it shows you. Just want to watch a round first? That’s welcome too.";
+    ? "Thanks for stopping by. Your hand measurement, profile and email are gone. You can join again any time."
+    : joinError
+      ? `${joinError} Check you’re on the event Wi-Fi, then try again.`
+      : "Join on your phone, create a short profile, scan your hand at the table — and get matched with 2–3 people with a similar hand size. Just want to watch a round first? That’s welcome too.";
   return (
     <main className="home-page">
       <div className="home-intro">
@@ -114,6 +120,11 @@ function LandingScreen({ removed, unknownId }: { removed: boolean; unknownId: st
           <p className="home-eyebrow">{removed ? "YOU’VE LEFT" : "WELCOME!"}</p>
           <h1>{heading}</h1>
           <p>{body}</p>
+        </div>
+        <div className="sh-landing-action">
+          <ActionButton tone="orange" onClick={() => navigate("/join")}>
+            {removed ? "Join again" : joinError ? "Try again" : "Join SameHand"}
+          </ActionButton>
         </div>
       </div>
     </main>
@@ -156,20 +167,32 @@ export default function App() {
   const { state, loaded, offline } = useStore();
   const myId = useMyId();
   const [removed, setRemoved] = useState(false);
-  const [unknownId, setUnknownId] = useState<string | null>(null);
+  const [joinError, setJoinError] = useState("");
 
-  // Opening a QR link: remember who this phone belongs to, then go to the welcome page.
+  // Opening the join QR: create this visitor (once per phone), then show the welcome page.
+  const joinStarted = useRef(false);
   useEffect(() => {
-    if (route.screen !== "claim" || !loaded) return;
-    if (state.people.some((p) => p.id === route.id)) {
-      setMyId(route.id);
-      setRemoved(false);
-      setUnknownId(null);
-    } else {
-      setUnknownId(route.id);
+    if (route.screen !== "join") {
+      joinStarted.current = false;
+      return;
     }
-    navigate("/", true);
-  }, [route, loaded, state.people]);
+    if (!loaded || joinStarted.current) return;
+    joinStarted.current = true;
+    if (myId && state.people.some((p) => p.id === myId)) {
+      navigate("/", true);
+      return;
+    }
+    joinEvent()
+      .then(() => {
+        setRemoved(false);
+        setJoinError("");
+        navigate("/", true);
+      })
+      .catch((e) => {
+        setJoinError(e instanceof Error ? e.message : "Something went wrong.");
+        navigate("/", true);
+      });
+  }, [route, loaded, myId, state.people]);
 
   useEffect(() => {
     document.title = `${titles[route.screen]} · SameHand`;
@@ -223,12 +246,13 @@ export default function App() {
   };
 
   let page: ReactNode;
-  if (route.screen === "scan") page = <ScanStation />;
+  if (route.screen === "welcome") page = <BigScreen />;
+  else if (route.screen === "scan") page = <ScanStation />;
   else if (route.screen === "host") page = <HostDashboard />;
   else if (route.screen === "print") page = <PrintKit />;
   else if (route.screen === "check") page = <ConnectionCheck />;
-  else if (!loaded || route.screen === "claim") page = <LoadingScreen />;
-  else if (!me) page = <LandingScreen removed={removed} unknownId={unknownId} />;
+  else if (!loaded || route.screen === "join") page = <LoadingScreen />;
+  else if (!me) page = <LandingScreen removed={removed} joinError={joinError} />;
   else if (route.screen === "home") {
     page = <WelcomeScreen me={me} onStart={() => navigate(me.hasProfile ? "/group" : "/create")} />;
   } else if (route.screen === "edit" || (!me.hasProfile && route.screen !== "preview")) {
@@ -246,13 +270,16 @@ export default function App() {
         }}
       />
     );
+  } else if (typeof me.handLength !== "number") {
+    page = <ScanCodeScreen me={me} onEdit={() => navigate("/create")} />;
   } else if (!group) {
     page = <WaitingScreen me={me} state={state} onEdit={() => navigate("/create")} />;
   } else {
     page = grouped(me, group, members, route, state);
   }
 
-  const organizer = ["scan", "host", "print", "check"].includes(route.screen);
+  const organizer = ["welcome", "scan", "host", "print", "check"].includes(route.screen);
+  if (route.screen === "welcome") return <div className="site sh-bigscreen-site">{page}</div>;
 
   return (
     <div className="site">

@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { qrDataUrl } from "./qr";
 import { dispatch, useStore, type Person } from "./store";
 
 /**
  * Task 1 — the laptop next to the hand scanner (#/scan).
  *
- *   consent → ready → scanning → success (personal QR code) | failed (retry / exit)
+ *   pick the visitor (they show their code, e.g. P-007, on their phone)
+ *   → consent → ready → scanning → success ("check your phone") | failed (retry / exit)
  *
  * How a measurement gets in (the hardware side is handled separately):
  *   1. a reader that behaves like a keyboard types the length (e.g. "7.4") + Enter,
  *   2. the demonstrator types it into the field and presses "Record scan",
  *   3. hardware code in the page calls window.samehandScan(length, width?).
  */
-type Phase = "consent" | "ready" | "scanning" | "success" | "failed";
+type Phase = "pick" | "consent" | "ready" | "scanning" | "success" | "failed";
 
 declare global {
   interface Window {
@@ -21,7 +21,7 @@ declare global {
 }
 
 const SCAN_MS = 2200;
-const RESET_MS = 90_000;
+const RESET_MS = 20_000;
 
 function isLocalHost(hostname: string) {
   return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
@@ -34,18 +34,38 @@ export function phoneBaseUrl(lanUrl: string | null) {
 }
 
 export default function ScanStation() {
-  const { lanUrl } = useStore();
-  const [phase, setPhase] = useState<Phase>("consent");
+  const { state } = useStore();
+  const [phase, setPhase] = useState<Phase>("pick");
   const [manual, setManual] = useState("");
+  const [code, setCode] = useState("");
   const [error, setError] = useState("");
-  const [person, setPerson] = useState<Person | null>(null);
+  const [personId, setPersonId] = useState<string | null>(null);
   const wedge = useRef("");
+  const person = state.people.find((p) => p.id === personId) ?? null;
+
+  // Everyone who has joined but not been scanned yet, oldest first.
+  const queue = state.people
+    .filter((p) => typeof p.handLength !== "number")
+    .sort((a, b) => (a.profileAt ?? Infinity) - (b.profileAt ?? Infinity) || a.registeredAt - b.registeredAt);
 
   const reset = () => {
-    setPhase("consent");
-    setPerson(null);
+    setPhase("pick");
+    setPersonId(null);
     setManual("");
+    setCode("");
     setError("");
+  };
+
+  const choose = (id: string) => {
+    const normalized = id.trim().toUpperCase().replace(/^P-?/, "");
+    const found = state.people.find((p) => p.id === `P-${normalized.padStart(3, "0")}` || p.id === id.trim().toUpperCase());
+    if (!found) {
+      setError(`No one with the code “${id.trim()}” has joined. Ask them to scan the join QR first.`);
+      return;
+    }
+    setError("");
+    setPersonId(found.id);
+    setPhase("consent");
   };
 
   const record = async (length: number, width?: number) => {
@@ -54,13 +74,13 @@ export default function ScanStation() {
       setPhase("failed");
       return;
     }
+    if (!personId) return;
     setPhase("scanning");
     setError("");
     const started = Date.now();
     try {
-      const created = await dispatch<Person>({ type: "register", handLength: length, handWidth: width });
+      await dispatch({ type: "scan", id: personId, handLength: length, handWidth: width });
       await new Promise((r) => setTimeout(r, Math.max(0, SCAN_MS - (Date.now() - started))));
-      setPerson(created);
       setPhase("success");
     } catch (e) {
       setError(e instanceof Error ? e.message : "The scan didn’t go through.");
@@ -87,24 +107,84 @@ export default function ScanStation() {
       delete window.samehandScan;
       wedge.current = "";
     };
-  }, [phase]);
+  }, [phase, personId]);
 
-  // Return to the start on its own so the next visitor never sees someone else's code.
+  // Return to the start on its own, ready for the next visitor.
   useEffect(() => {
     if (phase !== "success" && phase !== "failed") return;
     const timer = window.setTimeout(reset, RESET_MS);
     return () => window.clearTimeout(timer);
   }, [phase]);
 
-  const link = person ? `${phoneBaseUrl(lanUrl)}#/p/${person.id}` : "";
+  // The visitor left (or was removed) while being scanned.
+  useEffect(() => {
+    if (personId && !person && phase !== "pick") reset();
+  }, [personId, person, phase]);
 
   return (
     <main className="page-shell">
       <div className="sh-scan-page">
         <p className="eyebrow">SAMEHAND · SCAN STATION</p>
 
-        {phase === "consent" && (
+        {phase === "pick" && (
           <section className="sh-card">
+            <h1>Who’s next?</h1>
+            <p className="intro-copy">
+              Ask the visitor for the code on their phone (e.g. <strong>P-007</strong>) and pick them below.
+              Not joined yet? Point them to the join QR code first.
+            </p>
+            <form
+              className="sh-code-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (code.trim()) choose(code);
+              }}
+            >
+              <label className="field">
+                <span className="field-label">Visitor code</span>
+                <input
+                  value={code}
+                  placeholder="P-007 or just 7"
+                  autoCapitalize="characters"
+                  onChange={(event) => setCode(event.target.value)}
+                />
+              </label>
+              <button className="action-button action-button--blue" type="submit" disabled={!code.trim()}>
+                <span>Go</span>
+              </button>
+            </form>
+            {error && <p className="sh-error">{error}</p>}
+
+            <h2 className="sh-queue-title">Waiting to be scanned ({queue.length})</h2>
+            {queue.length === 0 ? (
+              <p className="sh-note">No one is waiting. New visitors appear here as soon as they join.</p>
+            ) : (
+              <ul className="sh-queue">
+                {queue.map((p) => (
+                  <li key={p.id}>
+                    <button type="button" onClick={() => choose(p.id)}>
+                      <strong>{p.id}</strong>
+                      <span>{p.name ?? "—"}</span>
+                      <em className={p.hasProfile ? "sh-ok" : ""}>
+                        {p.hasProfile ? "profile ready" : "still writing profile"}
+                      </em>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {phase === "consent" && person && (
+          <section className="sh-card">
+            <p className="sh-who">
+              Scanning <strong>{person.id}</strong>
+              {person.name ? ` · ${person.name}` : ""}
+              <button className="dev-ghost-button" type="button" onClick={reset}>
+                Not you?
+              </button>
+            </p>
             <h1>Before you scan</h1>
             <p className="intro-copy">
               Here’s exactly what this device does, so you can decide if you want to take part.
@@ -162,6 +242,7 @@ export default function ScanStation() {
                   onChange={(event) => setManual(event.target.value)}
                 />
               </label>
+              <p className="sh-note">Scanning {person?.id}{person?.name ? ` · ${person.name}` : ""}</p>
               <div className="form-actions">
                 <button className="action-button action-button--blue" type="submit" disabled={!manual}>
                   <span>Record scan</span>
@@ -213,18 +294,17 @@ export default function ScanStation() {
         {phase === "success" && person && (
           <section className="sh-card sh-card--center">
             <p className="sh-success">✓ Scan complete</p>
-            <h1>Scan this code with your phone</h1>
+            <h1>All done, {person.name ?? person.id}!</h1>
             <p className="intro-copy">
-              It opens your personal page — you’re <strong>{person.id}</strong>. Next you’ll make a
-              short profile for your group.
-            </p>
-            <img className="sh-qr" src={qrDataUrl(link)} alt={`QR code for ${person.id}`} />
-            <p className="sh-link">
-              No camera? Open <a href={link}>{link}</a>
+              Your hand: <strong>{person.handLength?.toFixed(1)} in</strong>. Check your phone — it now
+              shows you’re waiting for a group.{" "}
+              {person.hasProfile
+                ? "We’ll email you your group as soon as it forms."
+                : "Finish your profile on your phone so we can group you."}
             </p>
             <div className="sh-narrow">
               <button className="action-button action-button--blue" type="button" onClick={reset}>
-                <span>Done — next person</span>
+                <span>Next person</span>
               </button>
             </div>
           </section>

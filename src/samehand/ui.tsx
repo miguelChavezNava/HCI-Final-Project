@@ -122,6 +122,6 @@ export function FacilitatorCard({ title, children }: { title: string; children: 
   );
 }
 
-export function inches(value: number) {
-  return `${value.toFixed(1)}"`;
+export function inches(value: number | undefined) {
+  return typeof value === "number" ? `${value.toFixed(1)}"` : "—";
 }

@@ -1,5 +1,6 @@
 /**
  * Event-day helpers:
+ *   #/welcome  big screen / projector: the join QR code + live counts
  *   #/check  open on a phone to confirm it can reach the event laptop
  *   #/print  printable group signs, table poster and the hunt hiding checklist
  */
@@ -7,7 +8,52 @@ import { useEffect, useState } from "react";
 import { GROUP_COLOR_NAMES, GROUP_COLORS, HUNT_BONUS, HUNT_ITEMS } from "./content";
 import { qrDataUrl } from "./qr";
 import { phoneBaseUrl } from "./ScanStation";
-import { useStore } from "./store";
+import { statsOf, useStore } from "./store";
+
+/** The big screen at the entrance: everyone joins from this one QR code. */
+export function BigScreen() {
+  const { lanUrl, state, mode } = useStore();
+  const joinUrl = `${phoneBaseUrl(lanUrl)}#/join`;
+  const stats = statsOf(state);
+  return (
+    <main className="sh-bigscreen">
+      <div className="sh-bigscreen-text">
+        <p className="sh-bigscreen-brand">SAMEHAND</p>
+        <h1>Meet people who share your hand size.</h1>
+        <ol className="sh-bigscreen-steps">
+          <li>
+            <strong>Scan this code</strong> with your phone camera
+          </li>
+          <li>
+            <strong>Make a short profile</strong> (name + email)
+          </li>
+          <li>
+            <strong>Scan your hand</strong> at the table
+          </li>
+          <li>
+            <strong>Get your group</strong> of 3–4 by email — then do the photo scavenger hunt together!
+          </li>
+        </ol>
+        <p className="sh-bigscreen-stats" aria-live="polite">
+          <span>
+            <strong>{stats.joined}</strong> joined
+          </span>
+          <span>
+            <strong>{stats.groups}</strong> {stats.groups === 1 ? "group" : "groups"} formed
+          </span>
+        </p>
+      </div>
+      <div className="sh-bigscreen-qr">
+        <img src={qrDataUrl(joinUrl)} alt="QR code to join SameHand" />
+        <p>{joinUrl}</p>
+        {mode === "server" && !lanUrl && (
+          <p className="sh-error">This laptop isn’t on a Wi-Fi network — phones can’t reach it yet.</p>
+        )}
+        <p className="sh-bigscreen-small">Use the event Wi-Fi. Your data is deleted after the event.</p>
+      </div>
+    </main>
+  );
+}
 
 export function ConnectionCheck() {
   const { mode, offline, loaded } = useStore();
@@ -97,11 +143,19 @@ export function PrintKit() {
       <section className="sh-sheet">
         <p className="sh-sheet-eyebrow">SAMEHAND</p>
         <h2 className="sh-sheet-title">Meet people who share your hand size.</h2>
+        <div className="sh-sheet-qr sh-sheet-qr--join">
+          <img src={qrDataUrl(`${visitorUrl}#/join`)} alt="" />
+          <p>
+            <strong>Scan to join</strong>
+            <br />
+            {visitorUrl}#/join
+          </p>
+        </div>
         <ol className="sh-sheet-steps">
-          <li>Read how your data is used (below).</li>
+          <li>Scan the code above with your phone and make a short profile (name + email).</li>
+          <li>Read how your data is used (below), then show your code at the scanner.</li>
           <li>Place your hand flat on the scanner.</li>
-          <li>Scan the QR code on the screen with your phone.</li>
-          <li>Make a short profile, meet your group, and do the photo scavenger hunt together.</li>
+          <li>Get your group of 3–4 by email and on your phone — then do the photo scavenger hunt together.</li>
         </ol>
         <div className="sh-sheet-box">
           <p>
@@ -113,7 +167,7 @@ export function PrintKit() {
           </p>
           <p>
             <strong>Who sees it:</strong> only the organizers. Your group sees only the profile you
-            choose to share.
+            choose to share — never your email or hand size.
           </p>
           <p>
             <strong>Kept:</strong> until the event ends, then deleted. You can leave and delete it any

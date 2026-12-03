@@ -2,8 +2,8 @@
 
 An interactive experience that helps international students (and anyone who wants to meet people
 from other backgrounds) start a first conversation. Visitors scan their hand, make a short profile
-on their phone, are grouped with people who have similar hand sizes, and do a photo scavenger hunt
-together.
+on their phone, are grouped in real time with people who have similar hand sizes (and get their
+group by email), and do a photo scavenger hunt together.
 
 This repo holds two apps side by side:
 
@@ -24,61 +24,104 @@ Vite prints a **Network** address such as `http://10.44.143.213:8443`. Phones us
 
 | Screen | Where | Who |
 |---|---|---|
+| `#/welcome` | Projector / big screen at the entrance: the **join QR code** + live counts | Everyone |
 | `#/scan` | Laptop next to the hand scanner | Demonstrator |
 | `#/host` | Facilitator laptop (or the same one, another tab) | Facilitator |
-| `#/print` | Print once before the event | Anyone |
+| `#/print` | Print once: poster (with the join QR), hunt checklist, group signs | Anyone |
 | `#/check` | Any phone on the event Wi-Fi | Facilitators, before doors open |
-| `#/p/P-007` → `#/` → `#/create` → `#/profile` → `#/group` → `#/activity` | Visitor's phone, opened from the QR code | Visitors |
+| `#/join` → `#/` → `#/create` → `#/profile` → `#/group` → `#/activity` | Visitor's phone, opened from the join QR | Visitors |
 
-### The visitor flow (the four user tasks)
+### The visitor flow
 
-1. **Scan the hand.** The scan station says what is measured, why, who sees it and how long it is
-   kept *before* the scan. Then ready → scanning → success (personal QR code) or failed (retry/exit).
-2. **Profile.** Only a name is required. The visitor previews exactly what their group will see,
-   then shares it. Nothing is sent before "Share".
-3. **Group.** The waiting page updates by itself. Once grouped, it shows the group sign colour, how
-   the group was formed (hand size), members' profiles, and "You both like …" for shared interests.
-4. **Activity.** Optional icebreakers (Next / Pass / Back), then the shared photo scavenger hunt: toy
-   car, rubber duck, doll, keychain, sports ball, plus the bonus chameleon. The whole group shares one
-   checklist. When all five are found, the group claims its prize at the table.
+1. **Join.** Scan the QR code on the big screen (or the printed poster). The phone gets a code such
+   as **P-007** and a secret that only this phone knows.
+2. **Profile.** Name and email are required, everything else is optional. The visitor previews
+   exactly what their group will see, then shares it. The email is never shown to other visitors.
+3. **Scan the hand.** The phone now shows a big **P-007**. At the scan table the demonstrator picks
+   P-007 from the queue; the visitor reads what is measured, then places their hand.
+   ready → scanning → done (or failed → retry/exit). The phone moves on by itself.
+4. **Group, in real time.** As soon as 4 people with close hand sizes are ready (profile + scan),
+   they become a group. Group numbers keep counting up all event (Group 01, 02, 03 …). Each person
+   gets an **email** with their group number, sign colour and who is in it, and their phone switches
+   to the group page.
+5. **Activity.** Meet at the group's colour sign. Optional icebreakers, then the shared photo
+   scavenger hunt: toy car, rubber duck, doll, keychain, sports ball, plus the bonus chameleon. The
+   group shares one checklist. When all five are found, they come back and claim the prize.
 
 Every visitor page has **"Leave quietly & delete my data"**.
 
+### Who sees what
+
+- **Visitors' phones** only receive their own record, their own group (members' names and the profile
+  fields they chose to share) and their group's hunt. Never other people's emails, hand sizes, or the
+  list of everyone. A phone can only change its own profile and its own group's hunt.
+- **The event laptop** (pages opened on `localhost`) sees everything: `#/host` and `#/scan`.
+  Scanning, grouping, settings, removing people and deleting data only work from the laptop.
+
+### Real-time grouping (on `#/host`)
+
+- **On by default.** Settings: ideal group size (4), smallest group (3), max wait (3 min).
+- If someone has waited longer than the max wait, the people waiting form a smaller group (at least
+  3), or, if fewer than 3 are waiting, join the open group with the closest hand sizes.
+- **Group the N waiting now** groups everyone waiting immediately. Switch automatic grouping off to
+  group by hand, round by round.
+- Tabs: **Not grouped** (code, name, email, hand, status: writing profile / waiting for scan /
+  ready, waiting N min) and **Grouped** (each group, its members, email status with **resend**,
+  and its hunt progress / prize).
+
 ### Getting the hand measurement in
 
-The scan station accepts a measurement in any of these ways:
+After picking the visitor, the scan station accepts a measurement in any of these ways:
 
 - a reader that acts like a keyboard types the length in inches and presses Enter (e.g. `7.4⏎`);
 - the demonstrator types it in the field and presses **Record scan**;
 - code running in the page calls `window.samehandScan(lengthInches, widthInches?)`.
 
+## Email
+
+Group emails are sent by the event server itself (no extra package). Create a file named
+`.env.samehand.local` in the project folder. It is git-ignored by the existing `.env*` rule, so the
+password never gets committed:
+
+```
+SAMEHAND_SMTP_HOST=smtp.gmail.com
+SAMEHAND_SMTP_PORT=465
+SAMEHAND_SMTP_USER=yourteam@gmail.com
+SAMEHAND_SMTP_PASS=abcd efgh ijkl mnop
+SAMEHAND_SMTP_FROM=SameHand <yourteam@gmail.com>
+```
+
+For Gmail, use a team account with 2-step verification and create an **App password**
+(Google Account → Security → App passwords). Use that password here, not the normal login.
+Restart the server. `#/host` then says **Email is on**; use **Send a test email** before the event.
+Without this file everything still works, but groups are only shown on phones.
+
 ## Event-day checklist
 
 **Before doors open**
 - [ ] Start the event server on the laptop. Keep the laptop plugged in and awake.
-- [ ] Open `#/check` on 2 phones (scan the QR code on `#/host`). Both must say *"This phone is connected."*
-      If not, see **Network** below.
-- [ ] Print `#/print`: the table poster, the hunt checklist, and one sign per group. Put the signs
-      around the activity area.
+- [ ] Set up email and send a test email from `#/host`.
+- [ ] Open `#/check` on 2 phones (QR under "Phone connection check" on `#/host`). Both must say
+      *"This phone is connected."* If not, see **Network** below.
+- [ ] Print `#/print`: the table poster (with the join QR), the hunt checklist, and one sign per
+      group. Put the signs around the activity area.
 - [ ] Hide the five hunt items and the chameleon; write down where on the checklist.
-- [ ] Open `#/scan` on the scanner laptop and `#/host` on the facilitator screen.
-- [ ] Rehearsal: **Add 8 demo people** on `#/host`, group them, then **Delete all data**.
+- [ ] Put `#/welcome` on the projector, `#/scan` on the scanner laptop and `#/host` on the
+      facilitator screen.
+- [ ] Rehearsal: **Add 8 demo people** on `#/host` (they get grouped at once), then **Delete all data**.
 
-**Each round**
-1. Usher brings people in; presenter explains the experience.
-2. Demonstrator runs `#/scan` for each person; they scan the QR code with their phone.
-3. Facilitator watches **Ready to group** on `#/host`, then presses **Group N new arrivals**
-   (4 per group works well). Phones switch to their group by themselves.
-4. Groups meet at their colour sign, do the hunt, and come back to claim the prize. `#/host`
-   shows each group's progress and when it claims.
-5. Latecomers: press **+ G0x** next to their name to add them to the closest group still hunting,
-   or include them in the next round.
-6. Reset the hunt items for the next round.
+**During the event**
+1. Usher points people to the big screen; they scan the join QR and write their profile.
+2. Demonstrator: **Who's next?** → pick their code → they read the consent → scan.
+3. Groups form by themselves and are emailed. Facilitator watches **Not grouped**; anyone waiting
+   too long is grouped automatically (or press **Group now**).
+4. Groups meet at their colour sign, do the hunt, and come back to claim the prize.
+5. Reset the hunt items as needed.
 
 **After the event**
-- [ ] On `#/host`, **Download anonymous CSV** (for the evaluation).
-- [ ] Then **Delete all data (end of event)**. This deletes every hand measurement and profile,
-      as promised to visitors.
+- [ ] On `#/host`, **Download anonymous CSV** (for the evaluation; no names or emails).
+- [ ] Then **Delete all data (end of event)**. This deletes every email, hand measurement and
+      profile, as promised to visitors.
 
 ## Network
 
@@ -92,16 +135,17 @@ Phones must reach the laptop over the local network.
 - If a phone loses connection, its page shows a red banner and reconnects by itself.
 
 Without the server (e.g. a static build), the prototype falls back to single-device mode and keeps
-data in that browser only. That mode is good for demos, but phones can't join.
+data in that browser only. That mode is good for demos, but phones can't join and no email is sent.
 
 ## Privacy
 
 - Only hand length (and width, if the scanner sends it) is recorded. No photos of hands.
-- Profiles: only a name is required. Visitors only see profiles of their own group.
+- Email is only used to send the group, never shown to other visitors.
+- Visitors only see their own group (see **Who sees what**).
 - Hunt photos stay on the visitor's phone and are never uploaded.
 - Data is kept on the event laptop in `server/.data/` (git-ignored) and removed by
   **Delete all data**, by **Leave quietly**, or by removing a person on `#/host`.
-- The evaluation CSV has no names or profile text.
+- The evaluation CSV has no names, emails or profile text.
 
 ## Changing content
 
@@ -113,18 +157,20 @@ questions, or the prize wording. No screen code needs to change.
 ```
 samehand.html                 entry page for the event prototype
 vite.samehand.config.ts       reuses vite.config.ts and adds the event server
-server/storePlugin.ts         GET /api/state, POST /api/op (shared state for all devices)
+server/storePlugin.ts         GET /api/state, POST /api/op: shared state, who-sees-what, real-time grouping
+server/mailer.ts              minimal SMTP sender (no dependency)
+server/groupEmail.ts          the "you're in Group 03" email
 src/samehand/
   storeCore.ts                state, operations and hand-size grouping (shared by browser + server)
   store.ts                    useStore() / dispatch() in the browser
   content.ts                  hunt items, colours, icebreakers, prize text
   App.tsx                     routes
-  ScanStation.tsx             Task 1
+  ScanStation.tsx             Task 1 (queue → consent → scan)
   ProfileFlow.tsx             welcome, profile, preview, waiting (Task 2)
   GroupFlow.tsx               group, member profiles, icebreakers (Task 3, 4)
   Hunt.tsx                    scavenger hunt + prize (Task 4)
   HostDashboard.tsx           facilitator dashboard
-  EventTools.tsx              connection check + print kit
+  EventTools.tsx              big welcome screen, connection check, print kit
   vendor/qrcode.js            qrcode-generator (MIT), vendored
 docs/user-testing.md          how to run the user evaluation
 ```

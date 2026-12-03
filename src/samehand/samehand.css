@@ -788,3 +788,383 @@ button.sh-member:focus-visible {
     min-height: 90vh;
   }
 }
+
+/* ------------------------------------------------- live event flow (v2) */
+
+.sh-field-note {
+  color: #52695f;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.sh-private-note {
+  margin: 4px 0 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #eef1f9;
+  color: #33406a;
+  font-size: 13.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.sh-landing-action {
+  max-width: 360px;
+  margin-top: 28px;
+}
+
+.sh-bigcode {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 0 20px;
+  padding: 28px 16px;
+  border: 3px dashed #110e94;
+  border-radius: 22px;
+  background: #fff;
+  color: #110e94;
+  text-align: center;
+}
+
+.sh-bigcode span {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.sh-bigcode strong {
+  font-size: 64px;
+  line-height: 1.05;
+  letter-spacing: 2px;
+}
+
+.sh-bigcode em {
+  color: #52695f;
+  font-style: normal;
+}
+
+/* scan station queue */
+.sh-code-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.sh-code-form .field {
+  flex: 1;
+}
+
+.sh-code-form .action-button {
+  width: auto;
+  min-width: 90px;
+}
+
+.sh-queue-title {
+  margin: 24px 0 8px;
+  color: #110e94;
+  font-size: 16px;
+}
+
+.sh-queue {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sh-queue button {
+  display: grid;
+  grid-template-columns: 74px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #d9dcea;
+  border-radius: 12px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sh-queue button:hover {
+  border-color: #110e94;
+}
+
+.sh-queue strong {
+  color: #110e94;
+}
+
+.sh-queue em {
+  color: #a35a00;
+  font-size: 12.5px;
+  font-style: normal;
+}
+
+.sh-queue em.sh-ok {
+  color: #1d7a4a;
+}
+
+.sh-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #eef1f9;
+  color: #110e94;
+}
+
+/* big screen */
+.sh-bigscreen-site {
+  min-height: 100vh;
+  background: #110e94;
+}
+
+.sh-bigscreen {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  align-items: center;
+  gap: 5vw;
+  min-height: 100vh;
+  padding: 6vh 6vw;
+  color: #fff;
+}
+
+.sh-bigscreen-brand {
+  margin: 0 0 12px;
+  color: #ffb199;
+  font-weight: 700;
+  letter-spacing: 4px;
+}
+
+.sh-bigscreen h1 {
+  margin: 0 0 4vh;
+  font-size: clamp(32px, 4.6vw, 72px);
+  line-height: 1.05;
+}
+
+.sh-bigscreen-steps {
+  display: grid;
+  gap: 1.6vh;
+  margin: 0;
+  padding-left: 1.2em;
+  list-style: decimal;
+  font-size: clamp(16px, 1.7vw, 28px);
+  line-height: 1.35;
+}
+
+.sh-bigscreen-stats {
+  display: flex;
+  gap: 32px;
+  margin-top: 5vh;
+  font-size: clamp(14px, 1.3vw, 22px);
+  opacity: 0.9;
+}
+
+.sh-bigscreen-stats strong {
+  display: block;
+  font-size: clamp(28px, 3vw, 52px);
+}
+
+.sh-bigscreen-qr {
+  padding: 3vw;
+  border-radius: 28px;
+  background: #fff;
+  color: #110e94;
+  text-align: center;
+}
+
+.sh-bigscreen-qr img {
+  width: 100%;
+  max-width: 520px;
+  image-rendering: pixelated;
+}
+
+.sh-bigscreen-qr p {
+  margin: 10px 0 0;
+  font-size: clamp(12px, 1vw, 18px);
+  overflow-wrap: anywhere;
+}
+
+.sh-bigscreen-small {
+  color: #52695f;
+}
+
+@media (max-width: 760px) {
+  .sh-bigscreen {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sh-sheet-qr--join img {
+  width: 150px;
+  height: 150px;
+}
+
+/* dashboard */
+.sh-host-stats--5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+@media (max-width: 760px) {
+  .sh-host-stats--5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.sh-host-details summary {
+  cursor: pointer;
+  color: #110e94;
+  font-size: 14px;
+}
+
+.sh-mail-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin: 0 0 18px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: #e6f4ec;
+  color: #1f3b33;
+  font-size: 14px;
+}
+
+.sh-mail-banner.is-off {
+  background: #fff4e0;
+}
+
+.sh-mail-banner p {
+  margin: 0;
+}
+
+.sh-mail-test {
+  display: flex;
+  gap: 8px;
+}
+
+.sh-mail-test input {
+  min-width: 200px;
+  padding: 8px 10px;
+  border: 1px solid #c9cfdf;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.sh-host-switch {
+  align-items: flex-start;
+}
+
+.sh-host-settings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0 4px;
+}
+
+.sh-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 26px 0 12px;
+  border-bottom: 2px solid #e1e4ef;
+}
+
+.sh-tabs button {
+  margin-bottom: -2px;
+  padding: 10px 16px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: #52695f;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sh-tabs button.is-active {
+  border-bottom-color: #d84528;
+  color: #110e94;
+}
+
+.sh-tabs button span {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #eef1f9;
+  font-size: 13px;
+}
+
+.sh-host-table--wait .dev-row {
+  grid-template-columns: 64px 1fr 1.4fr 58px 1.3fr 92px;
+}
+
+.sh-cell-email {
+  overflow: hidden;
+  color: #52695f;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sh-cell-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.sh-badge--wait {
+  background: #f1f1f1;
+  color: #666;
+}
+
+.sh-badge--scan {
+  background: #fff4e0;
+  color: #a35a00;
+}
+
+.sh-badge--done {
+  background: #e6f4ec;
+  color: #1d7a4a;
+}
+
+.sh-mail {
+  color: #52695f;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.sh-mail--sent {
+  color: #1d7a4a;
+}
+
+.sh-mail--error {
+  color: #c0321a;
+}
+
+.sh-mail--none {
+  color: #999;
+}
+
+.sh-mail-resend {
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #110e94;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.sh-host-group .dev-group-members li {
+  flex-wrap: wrap;
+}
