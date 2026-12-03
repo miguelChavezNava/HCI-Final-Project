@@ -10,6 +10,7 @@ import {
   WelcomeScreen,
   type Draft,
 } from "./ProfileFlow";
+import { GroupScreen, MemberProfile } from "./GroupFlow";
 import ScanStation from "./ScanStation";
 import { dispatch, groupOf, setMyId, useMyId, useStore, type Group, type Person } from "./store";
 import { navigate, OfflineBanner, SiteFooter, SiteHeader } from "./ui";
@@ -22,7 +23,8 @@ import { navigate, OfflineBanner, SiteFooter, SiteHeader } from "./ui";
  *   #/            welcome: how it works + how data is used
  *   #/create      write a profile (Task 2)
  *   #/profile     preview exactly what the group sees → share
- *   #/group       waiting → your group (Task 3)
+ *   #/group       waiting → your group + icebreakers (Task 3, 4)
+ *   #/group/P-002 a group member's profile
  *
  * Organizer screens
  *   #/scan        laptop next to the hand scanner (Task 1)
@@ -30,6 +32,7 @@ import { navigate, OfflineBanner, SiteFooter, SiteHeader } from "./ui";
 
 export type Route =
   | { screen: "home" | "edit" | "preview" | "group" | "scan" }
+  | { screen: "member"; memberId: string }
   | { screen: "claim"; id: string };
 
 function parseHash(): Route {
@@ -42,7 +45,7 @@ function parseHash(): Route {
     case "profile":
       return { screen: "preview" };
     case "group":
-      return { screen: "group" };
+      return parts[1] ? { screen: "member", memberId: parts[1].toUpperCase() } : { screen: "group" };
     case "scan":
       return { screen: "scan" };
     default:
@@ -68,6 +71,7 @@ const titles: Record<Route["screen"], string> = {
   edit: "Create your profile",
   preview: "Preview your profile",
   group: "Your group",
+  member: "Group member",
   scan: "Scan station",
   claim: "Welcome",
 };
@@ -109,18 +113,22 @@ function LoadingScreen() {
   );
 }
 
-/** Screens a visitor reaches once they're in a group (filled in by later steps). */
-function grouped(_me: Person, group: Group, _members: Person[], _route: Route): ReactNode {
-  return (
-    <main className="page-shell">
-      <div className="matching-page">
-        <header className="matching-heading">
-          <p>FIND YOUR GROUP</p>
-          <h1>You’re in {group.label}.</h1>
-        </header>
-      </div>
-    </main>
+/** Screens a visitor reaches once they're in a group. */
+function grouped(me: Person, group: Group, members: Person[], route: Route): ReactNode {
+  const showGroup = (
+    <GroupScreen
+      me={me}
+      group={group}
+      members={members}
+      onMember={(p) => navigate(`/group/${p.id}`)}
+      onActivity={() => navigate("/activity")}
+    />
   );
+  if (route.screen === "member") {
+    const person = members.find((m) => m.id === route.memberId && m.id !== me.id);
+    return person ? <MemberProfile me={me} person={person} onBack={() => navigate("/group")} /> : showGroup;
+  }
+  return showGroup;
 }
 
 export default function App() {

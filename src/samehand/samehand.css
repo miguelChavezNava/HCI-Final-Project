@@ -270,3 +270,158 @@
     animation: none;
   }
 }
+
+/* ----------------------------------------------------------- group */
+
+.sh-sign {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 20px 0;
+  padding: 18px 22px;
+  border-radius: 18px;
+  color: #fff;
+}
+
+.sh-sign span {
+  font-size: 14px;
+}
+
+.sh-sign strong {
+  font-family: "Alata:Regular", sans-serif;
+  font-size: 28px;
+  font-weight: 400;
+}
+
+.sh-explain {
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: #fbe9df;
+}
+
+.sh-explain h2 {
+  color: #110e94;
+  font-family: "Alexandria:SemiBold", sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sh-explain p {
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.sh-member-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sh-member {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid #ddd9d0;
+  border-radius: 18px;
+  background: #fcfaf5;
+  text-align: left;
+  transition:
+    border-color 150ms ease,
+    transform 150ms ease;
+}
+
+button.sh-member:hover {
+  border-color: #110e94;
+  transform: translateY(-1px);
+}
+
+button.sh-member:focus-visible {
+  outline: 3px solid rgba(17, 14, 148, 0.24);
+  outline-offset: 2px;
+}
+
+.sh-member--me {
+  background: #eef1f9;
+}
+
+.sh-member-body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sh-member-name {
+  color: #110e94;
+  font-family: "Alata:Regular", sans-serif;
+  font-size: 18px;
+}
+
+.sh-member-you,
+.sh-member-meta {
+  color: #52695f;
+  font-size: 13px;
+}
+
+.sh-member-cta {
+  align-self: center;
+  color: #110e94;
+  font-family: "Alexandria:SemiBold", sans-serif;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.sh-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sh-tag {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #e6ecdf;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.sh-common {
+  align-self: flex-start;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #fde3d6;
+  color: #b5381f;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.sh-icebreaker-open {
+  width: 100%;
+  margin: 20px 0 4px;
+  padding: 16px;
+  border: 1px dashed #9dac96;
+  border-radius: 16px;
+  color: #110e94;
+  font-size: 15px;
+}
+
+.sh-icebreaker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 20px 0 4px;
+  padding: 20px;
+  border-radius: 18px;
+  background: #fff4e9;
+}
+
+.sh-icebreaker-q {
+  color: #110e94;
+  font-family: "Alata:Regular", sans-serif;
+  font-size: 22px;
+  line-height: 1.25;
+}

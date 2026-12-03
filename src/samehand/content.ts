@@ -28,3 +28,22 @@ export const GROUP_COLORS = [
 ];
 
 export const GROUP_COLOR_NAMES = ["Orange", "Blue", "Green", "Purple", "Yellow", "Red", "Teal", "Brown"];
+
+/**
+ * Icebreakers: simple, and not tied to American culture (interview feedback).
+ * Passing is always fine; the dashboard counts "asked" and "passed" separately.
+ */
+export const ICEBREAKERS = [
+  "What’s a food from home you’d recommend to everyone here?",
+  "Where would you take a visitor in your hometown?",
+  "What’s one thing that surprised you when you came here?",
+  "What song have you had on repeat lately?",
+  "If you could learn any skill in a weekend, what would it be?",
+  "What’s a small thing that made you happy this week?",
+  "Morning person or night person?",
+  "What’s a tradition from your family or culture that you love?",
+  "What’s your favourite place on campus so far?",
+  "Which language would you like to learn next, and why?",
+  "What’s a skill you could teach someone in five minutes?",
+  "Tea, coffee, or something else?",
+];
