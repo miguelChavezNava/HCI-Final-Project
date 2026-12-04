@@ -4,6 +4,7 @@ import {
   clearAll,
   getGroups,
   getPeople,
+  removePerson,
   saveGroups,
   seedDemo,
   subscribe,
@@ -11,6 +12,8 @@ import {
   type GroupingResult,
   type Person,
 } from "./dataStore";
+import ConfirmDialog from "./ConfirmDialog";
+import QrPanel from "./QrPanel";
 
 function Arrow() {
   return (
@@ -70,10 +73,14 @@ export default function DevScreen() {
   const { people, groups, connected } = useStore();
 
   const [driver, setDriver] = useState<GroupingDriver>("count");
-  const [numGroups, setNumGroups] = useState(3);
-  const [groupSize, setGroupSize] = useState(4);
+  // Plain text boxes: you can clear them and type freely. The number is read from the text.
+  const [numGroupsText, setNumGroupsText] = useState("3");
+  const [groupSizeText, setGroupSizeText] = useState("4");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [showQr, setShowQr] = useState(false);
+  const [toRemove, setToRemove] = useState<Person | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   const total = people.length;
   const withProfiles = people.filter((person) => person.hasProfile).length;
@@ -91,25 +98,32 @@ export default function DevScreen() {
   );
   const existingGroups = groups?.groups.length ?? 0;
 
+  // The typed number, or null if the box is empty or zero.
+  const toCount = (text: string) => {
+    const value = parseInt(text, 10);
+    return Number.isFinite(value) && value >= 1 ? value : null;
+  };
+  const numGroups = toCount(numGroupsText);
+  const groupSize = toCount(groupSizeText);
+  const chosen = driver === "count" ? numGroups : groupSize;
+
   // Live read-out of what the OTHER knob works out to, so the facilitator can
   // see the trade-off before committing.
   const preview = useMemo(() => {
-    if (ready.length === 0) return null;
+    if (ready.length === 0 || chosen === null) return null;
     if (driver === "count") {
-      const g = Math.min(Math.max(Math.round(numGroups), 1), ready.length);
+      const g = Math.min(chosen, ready.length);
       return `≈ ${Math.ceil(ready.length / g)} people per group`;
     }
-    const s = Math.max(Math.round(groupSize), 1);
-    return `≈ ${Math.max(Math.ceil(ready.length / s), 1)} groups`;
-  }, [driver, numGroups, groupSize, ready.length]);
+    return `≈ ${Math.max(Math.ceil(ready.length / chosen), 1)} groups`;
+  }, [driver, chosen, ready.length]);
 
   const runGrouping = async () => {
-    if (ready.length === 0 || busy) return;
+    if (ready.length === 0 || busy || chosen === null) return;
     setBusy(true);
     setError("");
     try {
-      const value = driver === "count" ? numGroups : groupSize;
-      await saveGroups(buildGroups(ready, driver, value, existingGroups));
+      await saveGroups(buildGroups(ready, driver, chosen, existingGroups));
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Couldn’t create the groups.");
     } finally {
@@ -126,6 +140,20 @@ export default function DevScreen() {
       setError("Couldn’t add the demo people.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const confirmRemove = async () => {
+    if (!toRemove) return;
+    setRemoving(true);
+    setError("");
+    try {
+      await removePerson(toRemove.id);
+    } catch {
+      setError("Couldn’t remove that person. They may already be gone.");
+    } finally {
+      setRemoving(false);
+      setToRemove(null);
     }
   };
 
@@ -152,7 +180,7 @@ export default function DevScreen() {
     <main className="page-shell">
       <div className="dev-page">
         <header className="intro dev-intro">
-          <p className="eyebrow">FACILITATOR DASHBOARD</p>
+          <p className="eyebrow">SAMEHAND · FACILITATOR DASHBOARD</p>
           <h1>Group everyone.</h1>
           <p className="intro-copy">
             Watch people check in, then split them into groups by hand length.
@@ -173,6 +201,21 @@ export default function DevScreen() {
             <span className="dev-stat-num">{awaiting}</span>
             <span className="dev-stat-label">Awaiting profile</span>
           </div>
+        </section>
+
+        {/* ---- Check-in QR codes ---- */}
+        <section className="dev-card" aria-labelledby="qr-label">
+          <h2 className="dev-card-title" id="qr-label">
+            Check-in QR codes
+          </h2>
+          <p className="dev-note">
+            Make a personal QR code for each person (with their hand length) so they can open the
+            site on their phone already checked in.
+          </p>
+          <button type="button" className="action-button action-button--orange dev-run" onClick={() => setShowQr(true)}>
+            <span>Open QR screen</span>
+            <Arrow />
+          </button>
         </section>
 
         {/* ---- Grouping controls ---- */}
@@ -205,33 +248,37 @@ export default function DevScreen() {
               <label className="dev-field">
                 <span className="field-label">How many groups?</span>
                 <input
-                  type="number"
-                  min={1}
-                  max={Math.max(ready.length, 1)}
-                  value={numGroups}
-                  onChange={(event) => setNumGroups(Number(event.target.value) || 1)}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={numGroupsText}
+                  onChange={(event) => setNumGroupsText(event.target.value.replace(/\D/g, "").slice(0, 3))}
                 />
               </label>
             ) : (
               <label className="dev-field">
                 <span className="field-label">People per group?</span>
                 <input
-                  type="number"
-                  min={1}
-                  max={Math.max(ready.length, 1)}
-                  value={groupSize}
-                  onChange={(event) => setGroupSize(Number(event.target.value) || 1)}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={groupSizeText}
+                  onChange={(event) => setGroupSizeText(event.target.value.replace(/\D/g, "").slice(0, 3))}
                 />
               </label>
             )}
-            <p className="dev-knob-readout">{preview ?? "No one is ready to group yet…"}</p>
+            <p className="dev-knob-readout">
+              {chosen === null
+                ? "Type a whole number, 1 or more."
+                : (preview ?? "No one is ready to group yet…")}
+            </p>
           </div>
 
           <button
             type="button"
             className="action-button action-button--blue dev-run"
             onClick={runGrouping}
-            disabled={ready.length === 0 || busy}
+            disabled={ready.length === 0 || busy || chosen === null}
           >
             <span>{existingGroups > 0 ? "Group new arrivals" : "Create groups"}</span>
             <Arrow />
@@ -273,7 +320,7 @@ export default function DevScreen() {
                   <header className="dev-group-head">
                     <h3>{group.label}</h3>
                     <span>
-                      {group.members.length} people
+                      {group.members.length} {group.members.length === 1 ? "person" : "people"}
                       {group.minHand !== null && group.maxHand !== null
                         ? ` · hands ${hand(group.minHand)}–${hand(group.maxHand)}`
                         : ""}
@@ -285,6 +332,14 @@ export default function DevScreen() {
                         <span className="dev-chip-avatar">{initialsOf(member)}</span>
                         <span className="dev-member-name">{member.name ?? member.id}</span>
                         <span className="dev-member-hand">{hand(member.handLength)}</span>
+                        <button
+                          type="button"
+                          className="dev-remove"
+                          aria-label={`Remove ${member.name ?? member.id}`}
+                          onClick={() => setToRemove(member)}
+                        >
+                          Remove
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -313,6 +368,7 @@ export default function DevScreen() {
                 <span role="columnheader">Name</span>
                 <span role="columnheader">Hand</span>
                 <span role="columnheader">Profile</span>
+                <span role="columnheader" aria-label="Actions" />
               </div>
               {[...people]
                 .sort((a, b) => a.registeredAt - b.registeredAt)
@@ -329,6 +385,16 @@ export default function DevScreen() {
                       >
                         {person.hasProfile ? "Complete" : "Waiting"}
                       </span>
+                    </span>
+                    <span role="cell">
+                      <button
+                        type="button"
+                        className="dev-remove"
+                        aria-label={`Remove ${person.name ?? person.id}`}
+                        onClick={() => setToRemove(person)}
+                      >
+                        Remove
+                      </button>
                     </span>
                   </div>
                 ))}
@@ -359,6 +425,20 @@ export default function DevScreen() {
           </div>
         </section>
       </div>
+
+      {showQr && <QrPanel onClose={() => setShowQr(false)} />}
+      {toRemove && (
+        <ConfirmDialog
+          title={`Remove ${toRemove.name ?? toRemove.id}?`}
+          message={`Their profile and hand length will be deleted${
+            groupedIds.has(toRemove.id) ? " and their group will get one person smaller" : ""
+          }. Their phone will go back to the start page.`}
+          confirmLabel="Remove"
+          busy={removing}
+          onConfirm={confirmRemove}
+          onCancel={() => setToRemove(null)}
+        />
+      )}
     </main>
   );
 }

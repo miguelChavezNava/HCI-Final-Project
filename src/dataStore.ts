@@ -1,5 +1,5 @@
 /**
- * Shared data store for the HCI group project.
+ * Shared data store for SameHand.
  *
  * Everything lives on the shared server (server/api.js), so every device sees the same
  * people and groups:
@@ -101,6 +101,20 @@ export async function saveProfile(
     body: { profile },
   });
   notify();
+}
+
+/**
+ * Removes one person: their profile and hand length are deleted, and they disappear from their
+ * group (which gets smaller). Used by the dashboard, and by a visitor choosing to leave.
+ */
+export async function removePerson(id: string): Promise<void> {
+  await request(`/api/people/${encodeURIComponent(id)}`, { method: "DELETE" });
+  notify();
+}
+
+/** This laptop's Wi-Fi address (like "http://192.168.1.20:5173"), or null if it has none. */
+export async function getLanUrl(): Promise<string | null> {
+  return (await request<{ lanUrl: string | null }>("/api/info")).lanUrl;
 }
 
 /** Deletes every person and every group. */

@@ -7,9 +7,12 @@
 //   GET    /api/groups                 all groups created so far (for the facilitator dashboard)
 //   POST   /api/groups                 add groups (the dashboard sends who goes where)
 //   DELETE /api/people                 clear everyone and every group
+//   DELETE /api/people/:id             remove one person (the facilitator, or a visitor leaving)
+//   GET    /api/info                   this laptop's Wi-Fi address, for the QR codes
 //
-// Groups are permanent once created: nobody is ever moved out of a group. Running the
-// grouping again only adds new groups for people who aren't in one yet.
+// Groups are permanent once created: nobody is ever moved between groups. The only change is
+// that someone who is removed (or leaves) disappears from their group, so the group gets smaller.
+// Running the grouping again only adds new groups for people who aren't in one yet.
 //
 // Data lives in server/data/db.json (created automatically). Delete that file to start fresh.
 // The same handler runs inside `pnpm dev` / `pnpm preview` (see vite.config.ts) and in the
@@ -17,7 +20,9 @@
 //
 // NOTE: there is no passcode yet, so anyone who can reach the server can use these endpoints.
 
+import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -33,7 +38,8 @@ let cache = null;
 
 // `nextNumber` is the number the next check-in gets. It keeps counting up even after "Clear all",
 // so an old browser tab can never be mistaken for a new person who reuses its ID.
-const emptyDb = (nextNumber = 1) => ({ nextNumber, people: {}, groups: [], lastRun: null });
+// `removed` remembers who was removed or left, so their phone can say so (instead of "reset").
+const emptyDb = (nextNumber = 1) => ({ nextNumber, people: {}, groups: [], lastRun: null, removed: [] });
 
 function loadDb() {
   // If the data file was deleted while the server runs, start over (handy between events).
@@ -47,6 +53,9 @@ function loadDb() {
       // Files from an older version have a different shape: start fresh.
       cache = parsed && parsed.people && Array.isArray(parsed.groups) ? parsed : emptyDb();
       if (!Number.isInteger(cache.nextNumber)) cache.nextNumber = highestNumber(cache) + 1;
+      if (!Array.isArray(cache.removed)) cache.removed = [];
+      // Older files: give everyone a stable public id (used for group-mate links).
+      for (const person of Object.values(cache.people)) person.publicId ||= newPublicId();
     } catch {
       cache = emptyDb();
     }
@@ -83,6 +92,10 @@ function highestNumber(db) {
     const n = Number.parseInt(id.replace(/\D/g, ""), 10);
     return Number.isFinite(n) && n > max ? n : max;
   }, 0);
+}
+
+function newPublicId() {
+  return crypto.randomBytes(4).toString("hex");
 }
 
 function nextId(db) {
@@ -130,8 +143,9 @@ function visitorStatus(db, id) {
     .map((memberId) => db.people[memberId])
     .filter(Boolean)
     .sort((a, b) => a.registeredAt - b.registeredAt)
-    .map((person, index) => ({
-      id: `member-${index + 1}`,
+    .map((person) => ({
+      // Stable even if someone else in the group is removed.
+      id: `member-${person.publicId}`,
       initials: initials(person.name || ""),
       isYou: person.id === id,
       name: person.name || "",
@@ -161,6 +175,21 @@ function groupsResult(db) {
       };
     }),
   };
+}
+
+// The address phones on the same Wi-Fi can use to reach this computer. Skips virtual adapters
+// (Docker, VPN, WSL, VMs) and prefers normal home / campus network ranges.
+function lanAddress() {
+  const virtual = /docker|veth|br-|virtual|vmware|vbox|vethernet|wsl|utun|tun|tap|tailscale|zt/i;
+  const candidates = [];
+  for (const [name, list] of Object.entries(os.networkInterfaces())) {
+    if (virtual.test(name)) continue;
+    for (const net of list || []) {
+      if (net.family === "IPv4" && !net.internal) candidates.push(net.address);
+    }
+  }
+  const isPrivate = (ip) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
+  return candidates.find(isPrivate) ?? candidates[0] ?? null;
 }
 
 function send(res, status, body) {
@@ -220,6 +249,7 @@ export function apiMiddleware() {
             handLength: cleanHandLength(body.handLength),
             registeredAt: Date.now(),
             hasProfile: false,
+            publicId: newPublicId(),
           };
           saveDb(db);
           return send(res, 201, facilitatorPerson(db.people[id]));
@@ -240,8 +270,24 @@ export function apiMiddleware() {
 
         // GET /api/people/:id  (a visitor's own status)
         if (method === "GET" && parts.length === 3) {
-          const status = visitorStatus(loadDb(), parts[2]);
-          return status ? send(res, 200, status) : send(res, 404, { error: "Not found." });
+          const db = loadDb();
+          const status = visitorStatus(db, parts[2]);
+          if (status) return send(res, 200, status);
+          return send(res, 404, { error: "Not found.", removed: db.removed.includes(parts[2]) });
+        }
+
+        // DELETE /api/people/:id  (remove one person: the facilitator, or a visitor leaving)
+        // Their profile and hand length are deleted and they disappear from their group, which
+        // simply gets smaller (group numbers never change).
+        if (method === "DELETE" && parts.length === 3) {
+          const db = loadDb();
+          const id = parts[2];
+          if (!db.people[id]) throw fail(404, "Not found.");
+          delete db.people[id];
+          for (const group of db.groups) group.memberIds = group.memberIds.filter((m) => m !== id);
+          db.removed.push(id);
+          saveDb(db);
+          return send(res, 200, { ok: true });
         }
 
         // PUT /api/people/:id/profile
@@ -257,6 +303,13 @@ export function apiMiddleware() {
           saveDb(db);
           return send(res, 200, { ok: true });
         }
+      }
+
+      // GET /api/info  -> this laptop's Wi-Fi address, so QR codes work on phones
+      if (parts[1] === "info" && method === "GET" && parts.length === 2) {
+        const port = (req.headers.host || "").split(":")[1] || "";
+        const ip = lanAddress();
+        return send(res, 200, { lanUrl: ip ? `http://${ip}${port ? `:${port}` : ""}` : null });
       }
 
       if (parts[1] === "groups") {

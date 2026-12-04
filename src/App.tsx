@@ -1,6 +1,7 @@
-import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import DevScreen from "./DevScreen";
-import { registerPerson, saveProfile } from "./dataStore";
+import ConfirmDialog from "./ConfirmDialog";
+import { registerPerson, removePerson, saveProfile } from "./dataStore";
 import {
   NotFoundError,
   fetchStatus,
@@ -110,6 +111,44 @@ const fields: Array<{
   },
 ];
 
+// Remembers how far a visitor got on the welcome / profile screens, plus their typed text, so a
+// page reload (a phone waking up, the browser refreshing the tab) puts them back where they were
+// instead of on the welcome screen. The photo is not kept. Cleared once the profile is submitted.
+const DRAFT_KEY = "interactive-profile:draft";
+const draftStore = {
+  read: (): { screen: "home" | "edit" | "profile"; profile: Partial<Profile> } => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "null");
+      if (
+        saved &&
+        (saved.screen === "edit" || saved.screen === "profile") &&
+        saved.profile &&
+        typeof saved.profile === "object"
+      ) {
+        return { screen: saved.screen, profile: saved.profile };
+      }
+    } catch {
+      /* storage unavailable or damaged: start fresh */
+    }
+    return { screen: "home", profile: {} };
+  },
+  write: (profile: Profile, screen: "edit" | "profile") => {
+    try {
+      const { photo: _photo, ...text } = profile;
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ screen, profile: text }));
+    } catch {
+      /* ignore */
+    }
+  },
+  clear: () => {
+    try {
+      sessionStorage.removeItem(DRAFT_KEY);
+    } catch {
+      /* ignore */
+    }
+  },
+};
+
 const experienceSteps = [
   {
     title: "Scan your hand",
@@ -141,63 +180,44 @@ const huntItems = [
   "A gold keychain",
 ];
 
-/* ---------- Routing (hash-based, so it works on any static host) ---------- */
+/* ---------- Screens ---------- */
 
-type Route = { screen: Screen; personId?: string };
+// The visitor's screen is plain app state: one state change = one render, with no URL events or
+// redirects in between. The address bar only mirrors it (see App). The one exception is the
+// facilitator dashboard, which lives at #/dev.
+
+type VisitorScreen = Exclude<Screen, "dev">;
+type View = { screen: VisitorScreen; personId?: string };
 
 const paths = {
   home: "/",
   edit: "/create",
   profile: "/profile",
   waiting: "/waiting",
-  dev: "/dev",
   matching: "/group",
   activity: "/activity",
 } as const;
 
-function parseHash(): Route {
-  const parts = window.location.hash.replace(/^#/, "").split("/").filter(Boolean);
-  switch (parts[0]) {
-    case "create":
-      return { screen: "edit" };
-    case "profile":
-      return { screen: "profile" };
-    case "dev":
-      return { screen: "dev" };
-    case "waiting":
-      return { screen: "waiting" };
-    case "activity":
-      return { screen: "activity" };
-    case "group":
-      return parts[1] ? { screen: "person", personId: parts[1] } : { screen: "matching" };
-    default:
-      return { screen: "home" };
-  }
-}
+const addressFor = (view: View) =>
+  view.screen === "person" ? `/group/${view.personId ?? ""}` : paths[view.screen];
 
-function navigate(path: string) {
-  window.location.hash = path;
-}
+const isDevHash = () => /^#\/dev(\/|$)/.test(window.location.hash);
 
-function useRoute(): Route {
-  const [route, setRoute] = useState<Route>(parseHash);
-
+/** True while the address is #/dev (the facilitator dashboard). */
+function useIsDev(): boolean {
+  const [isDev, setIsDev] = useState(isDevHash);
   useEffect(() => {
-    const onChange = () => {
-      setRoute(parseHash());
-      window.scrollTo(0, 0);
-    };
+    const onChange = () => setIsDev(isDevHash());
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
-
-  return route;
+  return isDev;
 }
 
-/* ---------- One-way flow: visitors can only be in the section they have reached ---------- */
+/* ---------- One-way flow: visitors only ever move forward ---------- */
 
 // Level 0 = welcome, 1 = profile, 2 = waiting for a match, 3 = group, 4 = activity.
-const stepLevel: Record<Screen, number> = {
+const stepLevel: Record<VisitorScreen, number> = {
   home: 0,
   edit: 1,
   profile: 1,
@@ -205,17 +225,7 @@ const stepLevel: Record<Screen, number> = {
   matching: 3,
   person: 3,
   activity: 4,
-  dev: 0, // not part of the visitor flow; handled separately in App
 };
-
-// Where a visitor lands if they try to reach any section other than their current one.
-const levelEntry: Array<{ screen: Screen; path: string }> = [
-  { screen: "home", path: paths.home },
-  { screen: "edit", path: paths.edit },
-  { screen: "waiting", path: paths.waiting },
-  { screen: "matching", path: paths.matching },
-  { screen: "activity", path: paths.activity },
-];
 
 const pageTitles: Record<Screen, string> = {
   home: "The Experience",
@@ -232,28 +242,34 @@ function SiteHeader() {
   return (
     <header className="site-header">
       <div className="site-header-inner">
-        <span className="site-brand">Interactive Profile</span>
+        <span className="site-brand">SameHand</span>
       </div>
     </header>
   );
 }
 
-function SiteFooter({ screen }: { screen: Screen }) {
+function SiteFooter({ screen, onLeave }: { screen: Screen; onLeave?: () => void }) {
   return (
     <footer className="site-footer">
       <div className="site-footer-inner">
-        <p>HCI Group Project</p>
+        <p>SameHand</p>
         <p>Need a hand? Find a facilitator nearby.</p>
         {/* Facilitator shortcut: only on the start page, plus a way back from the dashboard. */}
         {screen === "home" && (
-          <a className="site-footer-link" href={`#${paths.dev}`}>
+          <a className="site-footer-link" href="#/dev">
             Facilitator dashboard
           </a>
         )}
         {screen === "dev" && (
-          <a className="site-footer-link" href={`#${paths.home}`}>
+          <a className="site-footer-link" href="#/">
             ← Back to start
           </a>
+        )}
+        {/* Visitors can leave and delete their data at any point after they start. */}
+        {onLeave && screen !== "dev" && (
+          <button type="button" className="site-footer-link" onClick={onLeave}>
+            Leave and delete my data
+          </button>
         )}
       </div>
     </footer>
@@ -298,7 +314,7 @@ function HomeScreen({ onStart }: { onStart: () => void }) {
   return (
     <main className="home-page">
       <div className="home-intro">
-        <p className="project-label">HCI Group Project</p>
+        <p className="project-label">SameHand</p>
         <div className="home-heading">
           <p className="home-eyebrow">WELCOME!</p>
           <h1>
@@ -345,18 +361,14 @@ function EditProfile({
   profile,
   onChange,
   onView,
-  onCreate,
   error,
   nameMissing,
-  submitting,
 }: {
   profile: Profile;
   onChange: (profile: Profile) => void;
   onView: () => void;
-  onCreate: () => void;
   error: string;
   nameMissing: boolean;
-  submitting: boolean;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
@@ -388,7 +400,7 @@ function EditProfile({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    onCreate();
+    onView();
   };
 
   return (
@@ -477,9 +489,8 @@ function EditProfile({
         )}
 
         <div className="form-actions">
-          <ActionButton onClick={onView}>View Profile</ActionButton>
-          <ActionButton type="submit" tone="orange" disabled={submitting}>
-            {submitting ? "Submitting…" : "Create my profile"}
+          <ActionButton type="submit" tone="orange">
+            Preview my profile
           </ActionButton>
         </div>
       </form>
@@ -500,30 +511,32 @@ function OwnProfile({
   error: string;
   submitting: boolean;
 }) {
-  const display = (value: string) => value.trim() || "Not provided";
+  // Only what was filled in is shown (the name is the heading), exactly as the group will see it.
   const information = [
-    ["Your name", display(profile.name)],
-    ["Home Country", display(profile.country)],
-    ["School Year", display(profile.schoolYear)],
-    ["Your interests", display(profile.interests)],
-    ["More Information", display(profile.about)],
-    ["Fun Fact!", display(profile.funFact)],
-  ];
+    ["Home Country", profile.country],
+    ["School Year", profile.schoolYear],
+    ["Your interests", profile.interests],
+    ["More Information", profile.about],
+    ["Fun Fact!", profile.funFact],
+  ].filter(([, value]) => value.trim());
 
   return (
     <main className="page-shell">
       <div className="profile-page">
         <header className="profile-hero">
-          <p className="profile-eyebrow">YOUR PROFILE</p>
-          <img
-            className="profile-portrait"
-            src={profile.photo || "/assets/78220.png"}
-            alt={`${display(profile.name)}'s profile`}
-          />
-          <h1>{display(profile.name)}</h1>
+          <p className="profile-eyebrow">PREVIEW · THIS IS WHAT YOUR GROUP WILL SEE</p>
+          {profile.photo && (
+            <img
+              className="profile-portrait"
+              src={profile.photo}
+              alt={`${profile.name.trim()}'s profile`}
+            />
+          )}
+          <h1>{profile.name.trim()}</h1>
         </header>
 
         <section className="profile-information" aria-label="Profile details">
+          {information.length === 0 && <p className="profile-note">Only your name will be shared.</p>}
           {information.map(([label, value]) => (
             <div className="information-row" key={label}>
               <h2>{label}</h2>
@@ -539,11 +552,14 @@ function OwnProfile({
         )}
 
         <div className="profile-actions">
-          <ActionButton onClick={onEdit}>Edit profile</ActionButton>
+          <ActionButton onClick={onEdit} disabled={submitting}>
+            Edit profile
+          </ActionButton>
           <ActionButton tone="orange" disabled={submitting} onClick={onCreate}>
-            {submitting ? "Submitting…" : "Create my profile"}
+            {submitting ? "Submitting…" : "Submit my profile"}
           </ActionButton>
         </div>
+        <p className="profile-note">Once you submit, your profile is final and can’t be changed.</p>
       </div>
     </main>
   );
@@ -775,15 +791,14 @@ function MatchingScreen({
 }
 
 function PersonProfile({ person, onBack }: { person: GroupMember; onBack: () => void }) {
-  const display = (value: string) => value.trim() || "Not provided";
+  // Same as the preview: only what this person chose to share (their name is the heading).
   const information = [
-    ["Name", display(person.name)],
-    ["Home Country", display(person.country)],
-    ["School Year", display(person.schoolYear)],
-    ["Interests", display(person.interests)],
-    ["More Information", display(person.about)],
-    ["Fun Fact", display(person.funFact)],
-  ];
+    ["Home Country", person.country],
+    ["School Year", person.schoolYear],
+    ["Interests", person.interests],
+    ["More Information", person.about],
+    ["Fun Fact", person.funFact],
+  ].filter(([, value]) => value.trim());
 
   return (
     <main className="page-shell">
@@ -796,6 +811,7 @@ function PersonProfile({ person, onBack }: { person: GroupMember; onBack: () => 
           className="profile-information person-information"
           aria-label={`${person.name}'s profile`}
         >
+          {information.length === 0 && <p className="profile-note">Only their name was shared.</p>}
           {information.map(([label, value]) => (
             <div className="information-row" key={label}>
               <h2>{label}</h2>
@@ -845,7 +861,7 @@ function ActivityScreen({ groupNumber }: { groupNumber: number }) {
           {[
             "Look for the five items around the venue.",
             "Take a photo of each thing you find.",
-            "Check it off and keep searching",
+            "Check it off and keep searching.",
             "Once you’re done, return to the table and claim a prize!",
           ].map((step, index) => (
             <div key={step}>
@@ -889,7 +905,7 @@ function ActivityScreen({ groupNumber }: { groupNumber: number }) {
 
         <section className="activity-return">
           <p>WHEN YOU’RE DONE</p>
-          <h2>Bring your photos back.</h2>
+          <h2>Bring your photos back to claim your prize.</h2>
           <span>
             Return to the table with your group at the end of the hunt. Share your pictures and the
             stories behind your finds.
@@ -903,9 +919,11 @@ function ActivityScreen({ groupNumber }: { groupNumber: number }) {
 }
 
 export default function App() {
-  const requested = useRoute();
-  const [profile, setProfile] = useState<Profile>(emptyProfile);
-  const [current, setCurrent] = useState(0);
+  const isDev = useIsDev();
+  const [savedDraft] = useState(draftStore.read);
+  const [profile, setProfile] = useState<Profile>({ ...emptyProfile, ...savedDraft.profile });
+  const [view, setView] = useState<View>({ screen: savedDraft.screen });
+  const current = stepLevel[view.screen];
 
   const [participantId, setParticipantId] = useState<string | null>(null);
   const [queue, setQueue] = useState<QueueInfo | null>(null);
@@ -914,7 +932,9 @@ export default function App() {
   const [submitError, setSubmitError] = useState("");
   const [nameMissing, setNameMissing] = useState(false);
   const [connectionProblem, setConnectionProblem] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<{ title?: string; text: string } | null>(null);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const currentRef = useRef(0);
   currentRef.current = current;
 
@@ -928,37 +948,44 @@ export default function App() {
   const [restoring, setRestoring] = useState(startId !== null);
   const [restoreFailed, setRestoreFailed] = useState(false);
 
-  const advance = (level: number, path: string) => {
-    setNotice("");
-    setCurrent(level);
-    navigate(path);
+  // Move forward to the next section.
+  const advance = (screen: VisitorScreen) => {
+    setNotice(null);
+    setView({ screen });
   };
 
   // The server no longer has this visitor (the facilitator used "Clear all", or its data was
   // deleted): forget everything and send them back to the start.
-  const resetSession = () => {
+  const resetSession = (reason: "cleared" | "removed" = "cleared") => {
     savedId.clear();
     setParticipantId(null);
     setQueue(null);
     setGroup(null);
     setProfile(emptyProfile);
+    draftStore.clear();
     setSubmitError("");
     setNameMissing(false);
     setConnectionProblem(false);
-    setCurrent(0);
-    setNotice("The session was reset by a facilitator. Please start again.");
+    setView({ screen: "home" });
+    setNotice(
+      reason === "removed"
+        ? {
+            title: "Your data has been deleted.",
+            text: "Thanks for stopping by. Your hand measurement and profile are gone. You can join again any time.",
+          }
+        : { text: "The session was reset by a facilitator. Please start again." },
+    );
     // Drop any ?id=… from the address so this tab isn't re-linked to a check-in that is gone.
     window.history.replaceState(null, "", window.location.pathname);
-    navigate(paths.home);
   };
 
-  const applyStatus = (status: ParticipantStatus, move: (level: number, path: string) => void) => {
+  const applyStatus = (status: ParticipantStatus, move: (screen: VisitorScreen) => void) => {
     if (status.status === "matched") {
       setGroup(status.group);
-      move(3, paths.matching);
+      move("matching");
     } else if (status.status === "waiting") {
       setQueue(status);
-      move(2, paths.waiting);
+      move("waiting");
     }
   };
 
@@ -971,13 +998,14 @@ export default function App() {
     fetchStatus(startId)
       .then((status) => {
         setParticipantId(startId);
-        applyStatus(status, (level) => setCurrent(level));
+        applyStatus(status, (screen) => setView({ screen }));
         setRestoring(false);
       })
       .catch((error) => {
         if (error instanceof NotFoundError) {
           // The server doesn't know this ID (for example its data was cleared).
           savedId.clear();
+          if (error.removed) resetSession("removed");
           setRestoring(false);
         } else {
           setRestoreFailed(true);
@@ -990,6 +1018,12 @@ export default function App() {
   // From the waiting screen onwards, keep checking in with the server. This moves a waiting
   // visitor into their group the moment the facilitator creates it, and brings visitors back to
   // the start if their data is cleared while they're on the waiting, group or activity screens.
+  // Keep the draft while a visitor is on the profile screens; drop it everywhere else.
+  useEffect(() => {
+    if (view.screen === "edit" || view.screen === "profile") draftStore.write(profile, view.screen);
+    else draftStore.clear();
+  }, [view.screen, profile]);
+
   const watching = participantId !== null && !restoring && current >= 2;
   useEffect(() => {
     if (!watching || !participantId) return;
@@ -1003,10 +1037,12 @@ export default function App() {
         if (cancelled) return;
         setConnectionProblem(false);
         if (status.status === "matched") {
-          // Groups never change once created, so this only matters while still waiting.
           if (currentRef.current === 2) {
             setGroup(status.group);
-            advance(3, paths.matching);
+            advance("matching");
+          } else {
+            // Groups can only get smaller (someone is removed or leaves): keep the list current.
+            setGroup(status.group);
           }
         } else if (status.status === "waiting") {
           setQueue(status);
@@ -1014,7 +1050,7 @@ export default function App() {
       } catch (error) {
         if (cancelled) return;
         if (error instanceof NotFoundError) {
-          resetSession();
+          resetSession(error.removed ? "removed" : "cleared");
           return;
         }
         setConnectionProblem(true);
@@ -1031,13 +1067,43 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watching, participantId]);
 
+  // Step from the form to the preview. A name is required before previewing.
+  const previewProfile = () => {
+    if (!profile.name.trim()) {
+      setNameMissing(true);
+      return;
+    }
+    setNameMissing(false);
+    setView({ screen: "profile" });
+  };
+
+  // A visitor chose to leave: delete their data on the server, then show the confirmation.
+  const leave = async () => {
+    setLeaving(true);
+    try {
+      if (participantId) {
+        try {
+          await removePerson(participantId);
+        } catch (error) {
+          if (!(error instanceof NotFoundError)) throw error;
+        }
+      }
+      resetSession("removed");
+    } catch {
+      setNotice({ text: "We couldn’t delete your data. Check your connection and try again." });
+    } finally {
+      setLeaving(false);
+      setConfirmLeave(false);
+    }
+  };
+
   // Save the profile on the shared server. If this visitor never checked in through the scan
   // step, they're registered now (without a hand length).
   const submitProfile = async () => {
     if (submitting) return;
     if (!profile.name.trim()) {
       setNameMissing(true);
-      navigate(paths.edit);
+      setView({ screen: "edit" });
       return;
     }
     setNameMissing(false);
@@ -1080,32 +1146,46 @@ export default function App() {
     }
   };
 
-  // The facilitator dashboard lives outside the one-way visitor flow: it is always reachable
-  // at #/dev. For visitors, the flow only moves forward: anything outside the current section
-  // (earlier or later) is not reachable. Typed URLs, bookmarks, reloads and the browser's Back
-  // button all land on the section the visitor is currently in.
-  const isDev = requested.screen === "dev";
+  // A group member can disappear while someone is looking at their profile: fall back to the list.
   const person =
-    requested.screen === "person"
-      ? group?.members.find((member) => member.id === requested.personId)
-      : undefined;
-  const blocked =
-    !isDev && (stepLevel[requested.screen] !== current || (requested.screen === "person" && !person));
-  const route: Route = blocked ? { screen: levelEntry[current].screen } : requested;
+    view.screen === "person" ? group?.members.find((member) => member.id === view.personId) : undefined;
+  const shown: VisitorScreen = view.screen === "person" && !person ? "matching" : view.screen;
+
+  // Keep the address bar in step with the screen. This only rewrites the current history entry,
+  // so it never fires a navigation event and the Back button can't step through the screens.
+  useEffect(() => {
+    if (isDev) return;
+    const sync = () => {
+      if (isDevHash()) return;
+      const { pathname, search, hash } = window.location;
+      const target = `#${addressFor({ screen: shown, personId: view.personId })}`;
+      if (hash !== target) window.history.replaceState(null, "", `${pathname}${search}${target}`);
+    };
+    sync();
+    // If someone types a different address, put the right one back.
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, [isDev, shown, view.personId]);
+
+  // Every new screen glides up to the top. Started before the browser paints, so the new screen
+  // never shows at the old scroll position first; the screen itself also fades in (see
+  // index.css) so the move looks smooth on phones. To jump instead, change "smooth" to "instant".
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+  }, [isDev, shown, view.personId]);
 
   useEffect(() => {
-    if (blocked && !restoring) window.location.replace(`#${levelEntry[current].path}`);
-  }, [blocked, current, restoring]);
-
-  useEffect(() => {
-    document.title = `${
-      route.screen === "person" && person ? `${person.name} · Your group` : pageTitles[route.screen]
-    } · Interactive Profile`;
-  }, [route.screen, person]);
+    const title = isDev
+      ? pageTitles.dev
+      : shown === "person" && person
+        ? `${person.name} · Your group`
+        : pageTitles[shown];
+    document.title = `${title} · SameHand`;
+  }, [isDev, shown, person]);
 
   let page: React.ReactNode;
 
-  if (route.screen === "dev") {
+  if (isDev) {
     page = <DevScreen />;
   } else if (restoring) {
     page = (
@@ -1122,9 +1202,9 @@ export default function App() {
         </div>
       </main>
     );
-  } else if (route.screen === "home") {
-    page = <HomeScreen onStart={() => advance(1, paths.edit)} />;
-  } else if (route.screen === "edit") {
+  } else if (shown === "home") {
+    page = <HomeScreen onStart={() => advance("edit")} />;
+  } else if (shown === "edit") {
     page = (
       <EditProfile
         profile={profile}
@@ -1132,36 +1212,34 @@ export default function App() {
           setProfile(next);
           if (next.name.trim()) setNameMissing(false);
         }}
-        onView={() => navigate(paths.profile)}
-        onCreate={submitProfile}
+        onView={previewProfile}
         error={submitError}
         nameMissing={nameMissing}
-        submitting={submitting}
       />
     );
-  } else if (route.screen === "profile") {
+  } else if (shown === "profile") {
     page = (
       <OwnProfile
         profile={profile}
-        onEdit={() => navigate(paths.edit)}
+        onEdit={() => setView({ screen: "edit" })}
         onCreate={submitProfile}
         error={submitError}
         submitting={submitting}
       />
     );
-  } else if (route.screen === "waiting" && participantId) {
+  } else if (shown === "waiting" && participantId) {
     page = <WaitingScreen queue={queue} connectionProblem={connectionProblem} />;
-  } else if (route.screen === "matching" && group) {
+  } else if (shown === "matching" && group) {
     page = (
       <MatchingScreen
         group={group}
-        onPerson={(member) => navigate(`/group/${member.id}`)}
-        onActivity={() => advance(4, paths.activity)}
+        onPerson={(member) => setView({ screen: "person", personId: member.id })}
+        onActivity={() => advance("activity")}
       />
     );
-  } else if (route.screen === "person" && person) {
-    page = <PersonProfile person={person} onBack={() => navigate(paths.matching)} />;
-  } else if (route.screen === "activity" && group) {
+  } else if (shown === "person" && person) {
+    page = <PersonProfile person={person} onBack={() => setView({ screen: "matching" })} />;
+  } else if (shown === "activity" && group) {
     page = <ActivityScreen groupNumber={group.number} />;
   } else {
     page = null;
@@ -1171,14 +1249,28 @@ export default function App() {
     <div className="site">
       <SiteHeader />
       <div className="site-content">
-        {notice && route.screen !== "dev" && (
+        {notice && !isDev && (
           <p className="reset-notice" role="status">
-            {notice}
+            {notice.title && <strong>{notice.title}</strong>}
+            {notice.text}
           </p>
         )}
         {page}
       </div>
-      <SiteFooter screen={route.screen} />
+      <SiteFooter
+        screen={isDev ? "dev" : shown}
+        onLeave={restoring || (shown === "home" && !participantId) ? undefined : () => setConfirmLeave(true)}
+      />
+      {confirmLeave && (
+        <ConfirmDialog
+          title="Leave and delete your data?"
+          message="Your profile and hand length will be deleted and you’ll leave your group. You can join again later, but you’ll start from the beginning."
+          confirmLabel="Leave and delete"
+          busy={leaving}
+          onConfirm={leave}
+          onCancel={() => setConfirmLeave(false)}
+        />
+      )}
     </div>
   );
 }

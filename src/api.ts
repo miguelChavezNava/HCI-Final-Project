@@ -26,7 +26,14 @@ export type MatchedInfo = { status: "matched"; group: GroupInfo };
 export type ParticipantStatus = RegisteredInfo | QueueInfo | MatchedInfo;
 
 /** The server doesn't know this person (for example its data was cleared). */
-export class NotFoundError extends Error {}
+export class NotFoundError extends Error {
+  /** True when the facilitator removed this person, or they chose to leave. */
+  removed: boolean;
+  constructor(message = "Not found", removed = false) {
+    super(message);
+    this.removed = removed;
+  }
+}
 
 type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal };
 
@@ -39,7 +46,10 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (response.status === 404) throw new NotFoundError("Not found");
+  if (response.status === 404) {
+    const body = (await response.json().catch(() => null)) as { removed?: boolean } | null;
+    throw new NotFoundError("Not found", body?.removed === true);
+  }
 
   // The API always answers with JSON. Anything else (such as a web page) means the request never
   // reached it, for example because the server is an older copy or the API isn't running.
