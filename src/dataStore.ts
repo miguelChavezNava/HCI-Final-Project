@@ -27,6 +27,8 @@ export type Person = {
   funFact?: string;
   registeredAt: number;
   hasProfile: boolean;
+  /** Secret check-in token. Only present on the reply to `registerPerson`; put it in the QR link. */
+  token?: string;
 };
 
 export type Group = {

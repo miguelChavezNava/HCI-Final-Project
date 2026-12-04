@@ -44,7 +44,11 @@ export default function QrPanel({ onClose }: { onClose: () => void }) {
 
   const base = address.trim().replace(/\/+$/, "");
   const usable = /^https?:\/\/[^/\s]+/i.test(base) && !isLocalHost(new URL(base).hostname);
-  const link = created && usable ? `${base}${window.location.pathname}?id=${created.id}` : "";
+  // The link carries the check-in ID and its secret token, so only this link works for this person.
+  const link =
+    created && usable
+      ? `${base}${window.location.pathname}?id=${created.id}${created.token ? `&t=${created.token}` : ""}`
+      : "";
 
   const create = async () => {
     setError("");
@@ -130,7 +134,7 @@ export default function QrPanel({ onClose }: { onClose: () => void }) {
             ) : (
               <p className="qr-help">Fix the address below to show the code.</p>
             )}
-            <p className="qr-link">{link}</p>
+            <p className="qr-link">{link.replace(/&t=.*/, "&t=…")}</p>
             <p className="qr-help">
               {created.handLength !== null ? `Hand length saved: ${created.handLength.toFixed(1)}". ` : ""}
               Open your phone’s camera and point it at the code. Make sure you’re on the same Wi-Fi.

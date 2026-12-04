@@ -35,15 +35,60 @@ export class NotFoundError extends Error {
   }
 }
 
+/** The facilitator needs to sign in (or their sign-in expired, e.g. the server restarted). */
+export class AuthError extends Error {}
+
+/** This visitor's secret check-in token is missing or wrong (for example an old QR link). */
+export class ForbiddenError extends Error {}
+
+/* ---------- Who is asking ---------- */
+
+// A facilitator who signed in with the passcode keeps their token for this tab only.
+const ADMIN_KEY = "samehand:facilitator-token";
+export const adminToken = {
+  get: (): string | null => {
+    try {
+      return sessionStorage.getItem(ADMIN_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set: (token: string) => {
+    try {
+      sessionStorage.setItem(ADMIN_KEY, token);
+    } catch {
+      /* storage unavailable: they will have to sign in again after a refresh */
+    }
+  },
+  clear: () => {
+    try {
+      sessionStorage.removeItem(ADMIN_KEY);
+    } catch {
+      /* ignore */
+    }
+  },
+};
+
+// A visitor's secret check-in token (from their QR link). Sent with every request.
+let visitorToken: string | null = null;
+export const setVisitorToken = (token: string | null | undefined) => {
+  visitorToken = token || null;
+};
+
 type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal };
 
 /** Sends a JSON request to the server and returns the JSON reply. */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = "GET", body, signal } = options;
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const admin = adminToken.get();
+  if (admin) headers["x-facilitator-token"] = admin;
+  if (visitorToken) headers["x-person-token"] = visitorToken;
   const response = await fetch(path, {
     method,
     signal,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (response.status === 404) {
@@ -61,6 +106,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
   if (!response.ok) {
     const message = (data as { error?: string } | null)?.error;
+    if (response.status === 401) throw new AuthError(message || "Sign-in required.");
+    if (response.status === 403) throw new ForbiddenError(message || "Not allowed.");
     throw new Error(message || `Request failed (${response.status})`);
   }
   return data as T;
@@ -69,4 +116,19 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 /** Check where this person stands: registered, waiting for groups, or in a group. */
 export function fetchStatus(id: string, signal?: AbortSignal): Promise<ParticipantStatus> {
   return request(`/api/people/${encodeURIComponent(id)}`, { signal });
+}
+
+/** Is this device already allowed to use the facilitator dashboard (it is the computer running
+ *  the site, or it signed in earlier)? `passcodeSet` is false when sign-in is turned off. */
+export function fetchAdminStatus(): Promise<{ admin: boolean; passcodeSet: boolean }> {
+  return request("/api/admin/status");
+}
+
+/** Signs in with the facilitator passcode. Throws AuthError("Wrong passcode.") if it is wrong. */
+export async function adminLogin(passcode: string): Promise<void> {
+  const { token } = await request<{ token: string }>("/api/admin/login", {
+    method: "POST",
+    body: { passcode },
+  });
+  adminToken.set(token);
 }

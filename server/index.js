@@ -58,5 +58,5 @@ http
     api(req, res, () => serveStatic(req, res));
   })
   .listen(port, "0.0.0.0", () => {
-    console.log(`Interactive Profile running on http://localhost:${port}`);
+    console.log(`SameHand running on http://localhost:${port}`);
   });

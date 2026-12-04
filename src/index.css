@@ -2008,7 +2008,9 @@ button.site-footer-link {
 
 /* A new screen fades in softly instead of snapping in (it is a new element on each screen change). */
 .site-content > main {
-  animation: screen-in 240ms ease-out both;
+  /* "backwards" (not "both"): once finished, no opacity layer is left behind, so popups can sit
+     above the sticky header. */
+  animation: screen-in 240ms ease-out backwards;
 }
 
 @keyframes screen-in {
@@ -2077,4 +2079,27 @@ button.site-footer-link {
   border-color: #110e94;
   background: #110e94;
   color: #fff;
+}
+
+/* ---------- Facilitator sign-in ---------- */
+
+.dev-signin {
+  max-width: 480px;
+}
+
+.dev-signin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dev-signin code {
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: rgba(17, 14, 148, 0.07);
+  font-size: 0.9em;
+}
+
+.dev-signin .dev-field input {
+  width: 100%;
 }

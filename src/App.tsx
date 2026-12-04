@@ -3,8 +3,10 @@ import DevScreen from "./DevScreen";
 import ConfirmDialog from "./ConfirmDialog";
 import { registerPerson, removePerson, saveProfile } from "./dataStore";
 import {
+  ForbiddenError,
   NotFoundError,
   fetchStatus,
+  setVisitorToken,
   type GroupInfo,
   type GroupMember,
   type ProfileFields,
@@ -38,24 +40,35 @@ const toTags = (interests: string) =>
 
 // The hand-scan / QR step can send visitors here as  https://…/?id=P-007  so their profile is
 // attached to the check-in the facilitator already sees. Anything else is ignored.
-const idFromLink = (): string | null => {
-  const id = new URLSearchParams(window.location.search).get("id")?.trim() ?? "";
-  return /^[A-Za-z0-9-]{1,20}$/.test(id) ? id : null;
+// The link also carries a secret token  &t=…  that proves it is this person's own check-in.
+type Identity = { id: string; token: string | null };
+const idFromLink = (): Identity | null => {
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get("id")?.trim() ?? "";
+  const token = params.get("t")?.trim() ?? "";
+  if (!/^[A-Za-z0-9-]{1,20}$/.test(id)) return null;
+  return { id, token: /^[a-f0-9]{16,64}$/.test(token) ? token : null };
 };
 
 // Remembers who this browser tab is, so a refresh doesn't lose its place in the queue.
 const SAVED_ID_KEY = "interactive-profile:participant";
 const savedId = {
-  read: () => {
+  read: (): Identity | null => {
     try {
-      return sessionStorage.getItem(SAVED_ID_KEY);
+      const raw = sessionStorage.getItem(SAVED_ID_KEY);
+      if (!raw) return null;
+      if (raw.startsWith("{")) {
+        const saved = JSON.parse(raw);
+        return typeof saved?.id === "string" ? { id: saved.id, token: saved.token ?? null } : null;
+      }
+      return { id: raw, token: null }; // saved by an older version
     } catch {
       return null;
     }
   },
-  write: (id: string) => {
+  write: (id: string, token: string | null) => {
     try {
-      sessionStorage.setItem(SAVED_ID_KEY, id);
+      sessionStorage.setItem(SAVED_ID_KEY, JSON.stringify({ id, token }));
     } catch {
       /* storage unavailable: the visitor just can't resume after a refresh */
     }
@@ -944,8 +957,15 @@ export default function App() {
   // If they already joined, pick up where they left off after a refresh.
   const [startId] = useState<string | null>(() => {
     const fromLink = idFromLink();
-    if (fromLink) savedId.write(fromLink);
-    return fromLink ?? savedId.read();
+    const saved = savedId.read();
+    const found: Identity | null = fromLink
+      ? { id: fromLink.id, token: fromLink.token ?? (saved?.id === fromLink.id ? saved.token : null) }
+      : saved;
+    if (found) {
+      savedId.write(found.id, found.token);
+      setVisitorToken(found.token);
+    }
+    return found?.id ?? null;
   });
   const [restoring, setRestoring] = useState(startId !== null);
   const [restoreFailed, setRestoreFailed] = useState(false);
@@ -960,6 +980,7 @@ export default function App() {
   // deleted): forget everything and send them back to the start.
   const resetSession = (reason: "cleared" | "removed" = "cleared") => {
     savedId.clear();
+    setVisitorToken(null);
     setParticipantId(null);
     setQueue(null);
     setGroup(null);
@@ -1008,6 +1029,13 @@ export default function App() {
           // The server doesn't know this ID (for example its data was cleared).
           savedId.clear();
           if (error.removed) resetSession("removed");
+          setRestoring(false);
+        } else if (error instanceof ForbiddenError) {
+          // An old or incomplete link: it has no valid secret token for this check-in.
+          savedId.clear();
+          setVisitorToken(null);
+          window.history.replaceState(null, "", window.location.pathname);
+          setNotice({ text: error.message });
           setRestoring(false);
         } else {
           setRestoreFailed(true);
@@ -1058,6 +1086,10 @@ export default function App() {
         }
       } catch (error) {
         if (cancelled) return;
+        if (error instanceof ForbiddenError) {
+          resetSession("cleared");
+          return;
+        }
         if (error instanceof NotFoundError) {
           resetSession(error.removed ? "removed" : "cleared");
           return;
@@ -1123,7 +1155,8 @@ export default function App() {
       const register = async () => {
         try {
           const person = await registerPerson();
-          savedId.write(person.id);
+          savedId.write(person.id, person.token ?? null);
+          setVisitorToken(person.token);
           setParticipantId(person.id);
           return person.id;
         } catch (error) {

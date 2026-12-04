@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { AuthError, adminLogin, adminToken, fetchAdminStatus } from "./api";
 import {
   buildGroups,
   clearAll,
@@ -42,7 +43,7 @@ function hand(value: number | null): string {
 }
 
 /** Live data from the shared server, kept in sync as people check in / submit. */
-function useStore() {
+function useStore(onLocked: () => void) {
   const [people, setPeople] = useState<Person[]>([]);
   const [groups, setGroups] = useState<GroupingResult | null>(null);
   const [connected, setConnected] = useState(true);
@@ -56,8 +57,11 @@ function useStore() {
         setPeople(nextPeople);
         setGroups(nextGroups);
         setConnected(true);
-      } catch {
-        if (!cancelled) setConnected(false);
+      } catch (problem) {
+        if (cancelled) return;
+        // Signed out (for example the server restarted): back to the sign-in screen.
+        if (problem instanceof AuthError) onLocked();
+        else setConnected(false);
       }
     };
     refresh();
@@ -71,8 +75,8 @@ function useStore() {
   return { people, groups, connected };
 }
 
-export default function DevScreen() {
-  const { people, groups, connected } = useStore();
+function Dashboard({ onLocked }: { onLocked: () => void }) {
+  const { people, groups, connected } = useStore(onLocked);
 
   const [driver, setDriver] = useState<GroupingDriver>("count");
   // Plain text boxes: you can clear them and type freely. The number is read from the text.
@@ -506,6 +510,119 @@ export default function DevScreen() {
           onCancel={() => setToRemove(null)}
         />
       )}
+    </main>
+  );
+}
+
+/* ---------- Sign-in ---------- */
+
+// The dashboard is open on the computer that runs the site. On any other device it asks for the
+// facilitator passcode (set in server/config.json).
+export default function DevScreen() {
+  const [phase, setPhase] = useState<"checking" | "locked" | "open" | "unreachable">("checking");
+  const [passcodeSet, setPasscodeSet] = useState(true);
+  const [passcode, setPasscode] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const check = () => {
+    setPhase("checking");
+    fetchAdminStatus()
+      .then((status) => {
+        setPasscodeSet(status.passcodeSet);
+        setPhase(status.admin ? "open" : "locked");
+      })
+      .catch(() => setPhase("unreachable"));
+  };
+  useEffect(check, []);
+
+  const signIn = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await adminLogin(passcode);
+      setPasscode("");
+      setPhase("open");
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Couldn’t sign in.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (phase === "open") {
+    return (
+      <Dashboard
+        onLocked={() => {
+          adminToken.clear();
+          setPhase("locked");
+        }}
+      />
+    );
+  }
+
+  return (
+    <main className="page-shell">
+      <div className="dev-page dev-signin">
+        <p className="eyebrow">SAMEHAND · FACILITATOR DASHBOARD</p>
+        {phase === "checking" && <p className="dev-note">Checking access…</p>}
+        {phase === "unreachable" && (
+          <>
+            <header className="intro dev-intro">
+              <h1>Can’t reach the server.</h1>
+            </header>
+            <button type="button" className="action-button action-button--blue dev-run" onClick={check}>
+              <span>Try again</span>
+              <Arrow />
+            </button>
+          </>
+        )}
+        {phase === "locked" && (
+          <form onSubmit={signIn} className="dev-signin-form">
+            <header className="intro dev-intro">
+              <h1>Facilitator sign-in.</h1>
+            </header>
+            {passcodeSet ? (
+              <>
+                <p className="dev-note">
+                  Enter the facilitator passcode. (On the computer running the site this page opens
+                  without it.)
+                </p>
+                <label className="dev-field">
+                  <span className="field-label">Passcode</span>
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    autoFocus
+                    value={passcode}
+                    onChange={(event) => setPasscode(event.target.value)}
+                  />
+                </label>
+                {error && (
+                  <p className="dev-note" role="alert">
+                    {error}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  className="action-button action-button--blue dev-run"
+                  disabled={busy || passcode === ""}
+                >
+                  <span>{busy ? "Checking…" : "Sign in"}</span>
+                  <Arrow />
+                </button>
+              </>
+            ) : (
+              <p className="dev-note" role="alert">
+                Signing in from other devices is turned off. Open this page on the computer running
+                the site, or set <code>facilitatorPasscode</code> in <code>server/config.json</code>.
+              </p>
+            )}
+          </form>
+        )}
+      </div>
     </main>
   );
 }

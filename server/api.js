@@ -1,15 +1,21 @@
 // Shared people + groups store for the facilitator workflow.
 //
-//   POST   /api/people                 register a person (optionally with a hand length) -> { id }
-//   PUT    /api/people/:id/profile     save that person's profile
-//   GET    /api/people/:id             a visitor's own status: registered / waiting / matched
-//   GET    /api/people                 everyone (for the facilitator dashboard)
-//   GET    /api/groups                 all groups created so far (for the facilitator dashboard)
-//   POST   /api/groups                 add groups (the dashboard sends who goes where)
-//   DELETE /api/people                 clear everyone and every group
-//   PUT    /api/people/:id/group       move one person into another group (or a new one)
-//   DELETE /api/people/:id             remove one person (the facilitator, or a visitor leaving)
-//   GET    /api/info                   this laptop's Wi-Fi address, for the QR codes
+// Who may call what ("facilitator" = the computer running the site, or anyone who signed in
+// with the passcode from server/config.json; "visitor" = the person with that check-in's token):
+//
+//   POST   /api/people                 anyone: check in -> { id, token }. Only a facilitator can
+//                                      set a hand length.
+//   PUT    /api/people/:id/profile     visitor (own token) or facilitator: save a profile
+//   GET    /api/people/:id             visitor (own token) or facilitator: registered / waiting / matched
+//   DELETE /api/people/:id             visitor (leaving) or facilitator: remove one person
+//   GET    /api/people                 facilitator: everyone, with hand lengths
+//   DELETE /api/people                 facilitator: clear everyone and every group
+//   PUT    /api/people/:id/group       facilitator: move one person into another group (or a new one)
+//   GET    /api/groups                 facilitator: all groups created so far
+//   POST   /api/groups                 facilitator: add groups (the dashboard sends who goes where)
+//   GET    /api/info                   facilitator: this laptop's Wi-Fi address, for the QR codes
+//   GET    /api/admin/status           anyone: am I signed in as a facilitator?
+//   POST   /api/admin/login            anyone: { passcode } -> { token } (limited wrong guesses)
 //
 // Groups are permanent once created: grouping again never reshuffles anyone. People only change
 // groups when the facilitator moves them by hand (PUT /api/people/:id/group), and someone who is
@@ -20,7 +26,13 @@
 // The same handler runs inside `pnpm dev` / `pnpm preview` (see vite.config.ts) and in the
 // standalone server (`pnpm start`, see server/index.js).
 //
-// NOTE: there is no passcode yet, so anyone who can reach the server can use these endpoints.
+// Settings live in server/config.json (restart the site after changing it):
+//   facilitatorPasscode          the passcode for signing in to the dashboard from another device
+//                                (empty = no remote sign-in at all; the computer running the site
+//                                can still use the dashboard)
+//   localAccessWithoutPasscode   true  = the computer running the site never needs the passcode
+//                                false = everyone, including that computer, must sign in
+// The environment variables FACILITATOR_PASSCODE and FACILITATOR_LOCAL_ACCESS (0 or 1) override it.
 
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -33,6 +45,80 @@ const DATA_FILE = process.env.DATA_FILE || path.join(here, "data", "db.json");
 
 // Longest text accepted per profile field.
 const LIMITS = { name: 60, country: 80, schoolYear: 40, interests: 200, about: 600, funFact: 300 };
+
+/* ---------- Facilitator access ---------- */
+
+function readConfig() {
+  let file = {};
+  try {
+    file = JSON.parse(fs.readFileSync(path.join(here, "config.json"), "utf8"));
+  } catch {
+    /* no config file: remote sign-in stays off */
+  }
+  const passcode = process.env.FACILITATOR_PASSCODE ?? file.facilitatorPasscode ?? "";
+  const localEnv = process.env.FACILITATOR_LOCAL_ACCESS;
+  const local = localEnv !== undefined ? !["0", "false"].includes(localEnv) : file.localAccessWithoutPasscode !== false;
+  return { passcode: typeof passcode === "string" ? passcode : "", local };
+}
+
+const config = readConfig();
+const sessions = new Set(); // sign-in tokens; forgotten when the server restarts
+const failures = new Map(); // address -> { count, lockedUntil }
+const MAX_FAILURES = 5;
+const LOCK_MS = 60_000;
+
+const hash = (value) => crypto.createHash("sha256").update(String(value)).digest();
+const safeEqual = (a, b) => crypto.timingSafeEqual(hash(a), hash(b));
+
+const remoteAddress = (req) => (req.socket?.remoteAddress || "").replace(/^::ffff:/, "");
+
+// Is this request coming from the computer that runs the site? (Its own loopback or Wi-Fi
+// address.) A phone on the network can't fake this.
+function isLocal(req) {
+  if (req.headers["x-forwarded-for"]) return false;
+  const address = remoteAddress(req);
+  if (address === "127.0.0.1" || address === "::1") return true;
+  return Object.values(os.networkInterfaces()).some((list) =>
+    (list || []).some((net) => net.address === address),
+  );
+}
+
+function isAdmin(req) {
+  if (config.local && isLocal(req)) return true;
+  const token = req.headers["x-facilitator-token"];
+  return typeof token === "string" && sessions.has(token);
+}
+
+function requireAdmin(req) {
+  if (!isAdmin(req)) throw fail(401, "Facilitator sign-in required.");
+}
+
+// A visitor may act on their own check-in with the secret token they got at check-in.
+function requirePersonOrAdmin(req, person) {
+  if (isAdmin(req)) return;
+  const token = req.headers["x-person-token"];
+  if (typeof token === "string" && person.token && safeEqual(token, person.token)) return;
+  throw fail(403, "This check-in link isn't valid. Ask a facilitator for a new QR code.");
+}
+
+function login(req, passcode) {
+  if (!config.passcode) {
+    throw fail(403, "Signing in from other devices is turned off. Set facilitatorPasscode in server/config.json.");
+  }
+  const key = remoteAddress(req);
+  const record = failures.get(key) ?? { count: 0, lockedUntil: 0 };
+  if (record.lockedUntil > Date.now()) throw fail(429, "Too many wrong guesses. Wait a minute and try again.");
+  if (typeof passcode === "string" && safeEqual(passcode, config.passcode)) {
+    failures.delete(key);
+    const token = crypto.randomBytes(24).toString("hex");
+    sessions.add(token);
+    return token;
+  }
+  record.count += 1;
+  if (record.count >= MAX_FAILURES) Object.assign(record, { count: 0, lockedUntil: Date.now() + LOCK_MS });
+  failures.set(key, record);
+  throw fail(401, "Wrong passcode.");
+}
 
 /* ---------- Storage ---------- */
 
@@ -57,7 +143,10 @@ function loadDb() {
       if (!Number.isInteger(cache.nextNumber)) cache.nextNumber = highestNumber(cache) + 1;
       if (!Array.isArray(cache.removed)) cache.removed = [];
       // Older files: give everyone a stable public id (used for group-mate links).
-      for (const person of Object.values(cache.people)) person.publicId ||= newPublicId();
+      for (const person of Object.values(cache.people)) {
+        person.publicId ||= newPublicId();
+        person.token ||= newToken();
+      }
     } catch {
       cache = emptyDb();
     }
@@ -100,6 +189,10 @@ function newPublicId() {
   return crypto.randomBytes(4).toString("hex");
 }
 
+function newToken() {
+  return crypto.randomBytes(16).toString("hex");
+}
+
 function nextId(db) {
   const number = Math.max(db.nextNumber, highestNumber(db) + 1);
   db.nextNumber = number + 1;
@@ -125,9 +218,10 @@ function readyCount(db) {
   return Object.values(db.people).filter((person) => person.hasProfile && !grouped.has(person.id)).length;
 }
 
-// The facilitator's view of a person (includes hand length).
+// The facilitator's view of a person (includes hand length). Secrets never leave the server.
 function facilitatorPerson(person) {
-  return { ...person };
+  const { token: _token, publicId: _publicId, ...rest } = person;
+  return rest;
 }
 
 // What a visitor is allowed to see about themselves. Other people's ids and hand lengths are
@@ -240,30 +334,47 @@ export function apiMiddleware() {
       const parts = url.pathname.split("/").filter(Boolean); // ["api", ...]
       const method = req.method;
 
+      // Facilitator sign-in
+      if (parts[1] === "admin") {
+        if (method === "GET" && parts[2] === "status") {
+          return send(res, 200, { admin: isAdmin(req), passcodeSet: config.passcode !== "" });
+        }
+        if (method === "POST" && parts[2] === "login") {
+          const body = await readJson(req);
+          return send(res, 200, { token: login(req, body.passcode) });
+        }
+        throw fail(404, "Not found.");
+      }
+
       if (parts[1] === "people") {
-        // POST /api/people
+        // POST /api/people  (anyone can check in; only a facilitator can set a hand length)
         if (method === "POST" && parts.length === 2) {
           const body = await readJson(req);
           const db = loadDb();
           const id = nextId(db);
+          const token = newToken();
           db.people[id] = {
             id,
-            handLength: cleanHandLength(body.handLength),
+            handLength: isAdmin(req) ? cleanHandLength(body.handLength) : null,
             registeredAt: Date.now(),
             hasProfile: false,
             publicId: newPublicId(),
+            token,
           };
           saveDb(db);
-          return send(res, 201, facilitatorPerson(db.people[id]));
+          // The secret token is only ever sent here, to whoever just checked in.
+          return send(res, 201, { ...facilitatorPerson(db.people[id]), token });
         }
 
         // GET /api/people  (facilitator)
         if (method === "GET" && parts.length === 2) {
+          requireAdmin(req);
           return send(res, 200, Object.values(loadDb().people).map(facilitatorPerson));
         }
 
         // DELETE /api/people  (clear everything)
         if (method === "DELETE" && parts.length === 2) {
+          requireAdmin(req);
           const db = emptyDb(loadDb().nextNumber);
           cache = db;
           saveDb(db);
@@ -273,9 +384,10 @@ export function apiMiddleware() {
         // GET /api/people/:id  (a visitor's own status)
         if (method === "GET" && parts.length === 3) {
           const db = loadDb();
-          const status = visitorStatus(db, parts[2]);
-          if (status) return send(res, 200, status);
-          return send(res, 404, { error: "Not found.", removed: db.removed.includes(parts[2]) });
+          const person = db.people[parts[2]];
+          if (!person) return send(res, 404, { error: "Not found.", removed: db.removed.includes(parts[2]) });
+          requirePersonOrAdmin(req, person);
+          return send(res, 200, visitorStatus(db, parts[2]));
         }
 
         // DELETE /api/people/:id  (remove one person: the facilitator, or a visitor leaving)
@@ -285,6 +397,7 @@ export function apiMiddleware() {
           const db = loadDb();
           const id = parts[2];
           if (!db.people[id]) throw fail(404, "Not found.");
+          requirePersonOrAdmin(req, db.people[id]);
           delete db.people[id];
           for (const group of db.groups) group.memberIds = group.memberIds.filter((m) => m !== id);
           db.removed.push(id);
@@ -300,6 +413,7 @@ export function apiMiddleware() {
           const db = loadDb();
           const person = db.people[parts[2]];
           if (!person) throw fail(404, "Not found.");
+          requirePersonOrAdmin(req, person);
           if (groupedIds(db).has(person.id)) throw fail(409, "You are already in a group.");
           Object.assign(person, profile, { hasProfile: true });
           saveDb(db);
@@ -311,6 +425,7 @@ export function apiMiddleware() {
         // new group. Works for people already in a group and for finished profiles that are not
         // in one yet. Group numbers never change: a group that ends up empty keeps its number.
         if (method === "PUT" && parts.length === 4 && parts[3] === "group") {
+          requireAdmin(req);
           const body = await readJson(req);
           const db = loadDb();
           const person = db.people[parts[2]];
@@ -331,12 +446,14 @@ export function apiMiddleware() {
 
       // GET /api/info  -> this laptop's Wi-Fi address, so QR codes work on phones
       if (parts[1] === "info" && method === "GET" && parts.length === 2) {
+        requireAdmin(req);
         const port = (req.headers.host || "").split(":")[1] || "";
         const ip = lanAddress();
         return send(res, 200, { lanUrl: ip ? `http://${ip}${port ? `:${port}` : ""}` : null });
       }
 
       if (parts[1] === "groups") {
+        requireAdmin(req);
         // GET /api/groups
         if (method === "GET" && parts.length === 2) {
           return send(res, 200, groupsResult(loadDb()));
