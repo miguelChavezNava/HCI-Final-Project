@@ -96,16 +96,6 @@
   padding: 32px 24px 48px;
 }
 
-.back-link {
-  display: block;
-  color: #110e94;
-  font-family: "Alexandria:Medium", sans-serif;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.45;
-}
-
-.back-link:focus-visible,
 .photo-picker:focus-visible,
 .photo-picker-copy:focus-visible,
 .action-button:focus-visible {
@@ -494,33 +484,6 @@
 
 .matching-page {
   padding-top: 32px;
-}
-
-.matching-back,
-.activity-back {
-  position: relative;
-  display: flex;
-  height: 40px;
-  align-items: center;
-  color: #110e94;
-  font-size: 13px;
-  line-height: 1;
-}
-
-.matching-back img,
-.activity-back img {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: auto;
-  height: auto;
-  pointer-events: none;
-}
-
-.matching-back span,
-.activity-back span {
-  position: relative;
-  z-index: 1;
 }
 
 .matching-heading {
@@ -1073,8 +1036,6 @@
 }
 
 .member-card:focus-visible,
-.matching-back:focus-visible,
-.activity-back:focus-visible,
 .group-ready-button:focus-visible,
 .hunt-item:focus-within {
   outline: 3px solid rgba(17, 14, 148, 0.22);
@@ -1339,14 +1300,6 @@ html {
   border: 2px solid #110e94;
   border-radius: 50%;
   background: transparent;
-  transition: background-color 300ms ease;
-}
-
-.waiting-slot--filled {
-  background: #110e94;
-}
-
-.waiting-slot:not(.waiting-slot--filled) {
   animation: waiting-pulse 1.6s ease-in-out infinite;
 }
 
@@ -1361,7 +1314,7 @@ html {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .waiting-slot:not(.waiting-slot--filled) {
+  .waiting-slot {
     animation: none;
   }
 }
