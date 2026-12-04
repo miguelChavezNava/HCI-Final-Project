@@ -104,6 +104,15 @@ export async function saveProfile(
 }
 
 /**
+ * Moves someone into another group: a group number (1 = Group 01) or "new" for a new group.
+ * Also puts a finished profile that isn't in any group yet into one.
+ */
+export async function movePerson(id: string, group: number | "new"): Promise<void> {
+  await request(`/api/people/${encodeURIComponent(id)}/group`, { method: "PUT", body: { group } });
+  notify();
+}
+
+/**
  * Removes one person: their profile and hand length are deleted, and they disappear from their
  * group (which gets smaller). Used by the dashboard, and by a visitor choosing to leave.
  */

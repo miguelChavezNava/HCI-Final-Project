@@ -4,6 +4,7 @@ import {
   clearAll,
   getGroups,
   getPeople,
+  movePerson,
   removePerson,
   saveGroups,
   seedDemo,
@@ -13,6 +14,7 @@ import {
   type Person,
 } from "./dataStore";
 import ConfirmDialog from "./ConfirmDialog";
+import MoveDialog, { type MoveOption } from "./MoveDialog";
 import QrPanel from "./QrPanel";
 
 function Arrow() {
@@ -81,6 +83,8 @@ export default function DevScreen() {
   const [showQr, setShowQr] = useState(false);
   const [toRemove, setToRemove] = useState<Person | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [toMove, setToMove] = useState<Person | null>(null);
+  const [moving, setMoving] = useState(false);
 
   const total = people.length;
   const withProfiles = people.filter((person) => person.hasProfile).length;
@@ -97,6 +101,10 @@ export default function DevScreen() {
     [people, groupedIds],
   );
   const existingGroups = groups?.groups.length ?? 0;
+  const groupNumberOf = (id: string) => {
+    const index = (groups?.groups ?? []).findIndex((group) => group.members.some((m) => m.id === id));
+    return index === -1 ? null : index + 1;
+  };
 
   // The typed number, or null if the box is empty or zero.
   const toCount = (text: string) => {
@@ -140,6 +148,33 @@ export default function DevScreen() {
       setError("Couldn’t add the demo people.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  // Where can this person go? Every other group, or a brand new one.
+  const moveOptions = (person: Person): MoveOption[] => {
+    const here = groupNumberOf(person.id);
+    const options: MoveOption[] = (groups?.groups ?? [])
+      .map((group, index) => ({
+        value: index + 1,
+        label: `${group.label} · ${group.members.length} ${group.members.length === 1 ? "person" : "people"}`,
+      }))
+      .filter((option) => option.value !== here);
+    options.push({ value: "new", label: "A new group" });
+    return options;
+  };
+
+  const confirmMove = async (target: number | "new") => {
+    if (!toMove) return;
+    setMoving(true);
+    setError("");
+    try {
+      await movePerson(toMove.id, target);
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Couldn’t move that person.");
+    } finally {
+      setMoving(false);
+      setToMove(null);
     }
   };
 
@@ -334,6 +369,14 @@ export default function DevScreen() {
                         <span className="dev-member-hand">{hand(member.handLength)}</span>
                         <button
                           type="button"
+                          className="dev-move"
+                          aria-label={`Move ${member.name ?? member.id} to another group`}
+                          onClick={() => setToMove(member)}
+                        >
+                          Move
+                        </button>
+                        <button
+                          type="button"
                           className="dev-remove"
                           aria-label={`Remove ${member.name ?? member.id}`}
                           onClick={() => setToRemove(member)}
@@ -386,7 +429,17 @@ export default function DevScreen() {
                         {person.hasProfile ? "Complete" : "Waiting"}
                       </span>
                     </span>
-                    <span role="cell">
+                    <span role="cell" className="dev-row-actions">
+                      {person.hasProfile && !groupedIds.has(person.id) && existingGroups > 0 && (
+                        <button
+                          type="button"
+                          className="dev-move"
+                          aria-label={`Add ${person.name ?? person.id} to a group`}
+                          onClick={() => setToMove(person)}
+                        >
+                          Add to group
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="dev-remove"
@@ -427,6 +480,20 @@ export default function DevScreen() {
       </div>
 
       {showQr && <QrPanel onClose={() => setShowQr(false)} />}
+      {toMove && (
+        <MoveDialog
+          name={toMove.name ?? toMove.id}
+          currentLabel={
+            groupNumberOf(toMove.id) === null
+              ? null
+              : (groups?.groups[(groupNumberOf(toMove.id) ?? 1) - 1]?.label ?? null)
+          }
+          options={moveOptions(toMove)}
+          busy={moving}
+          onMove={confirmMove}
+          onCancel={() => setToMove(null)}
+        />
+      )}
       {toRemove && (
         <ConfirmDialog
           title={`Remove ${toRemove.name ?? toRemove.id}?`}

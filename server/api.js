@@ -7,11 +7,13 @@
 //   GET    /api/groups                 all groups created so far (for the facilitator dashboard)
 //   POST   /api/groups                 add groups (the dashboard sends who goes where)
 //   DELETE /api/people                 clear everyone and every group
+//   PUT    /api/people/:id/group       move one person into another group (or a new one)
 //   DELETE /api/people/:id             remove one person (the facilitator, or a visitor leaving)
 //   GET    /api/info                   this laptop's Wi-Fi address, for the QR codes
 //
-// Groups are permanent once created: nobody is ever moved between groups. The only change is
-// that someone who is removed (or leaves) disappears from their group, so the group gets smaller.
+// Groups are permanent once created: grouping again never reshuffles anyone. People only change
+// groups when the facilitator moves them by hand (PUT /api/people/:id/group), and someone who is
+// removed (or leaves) just disappears from their group, so it gets smaller.
 // Running the grouping again only adds new groups for people who aren't in one yet.
 //
 // Data lives in server/data/db.json (created automatically). Delete that file to start fresh.
@@ -300,6 +302,28 @@ export function apiMiddleware() {
           if (!person) throw fail(404, "Not found.");
           if (groupedIds(db).has(person.id)) throw fail(409, "You are already in a group.");
           Object.assign(person, profile, { hasProfile: true });
+          saveDb(db);
+          return send(res, 200, { ok: true });
+        }
+
+        // PUT /api/people/:id/group  { group: 2 }  or  { group: "new" }
+        // The facilitator moves someone into an existing group (by its number), or into a brand
+        // new group. Works for people already in a group and for finished profiles that are not
+        // in one yet. Group numbers never change: a group that ends up empty keeps its number.
+        if (method === "PUT" && parts.length === 4 && parts[3] === "group") {
+          const body = await readJson(req);
+          const db = loadDb();
+          const person = db.people[parts[2]];
+          if (!person) throw fail(404, "Not found.");
+          if (!person.hasProfile) throw fail(400, "They need to finish their profile before joining a group.");
+          if (body.group !== "new" && !(Number.isInteger(body.group) && db.groups[body.group - 1])) {
+            throw fail(400, "That group doesn't exist.");
+          }
+          const current = groupedIds(db).get(person.id);
+          if (body.group !== "new" && current === body.group) return send(res, 200, { ok: true });
+          for (const group of db.groups) group.memberIds = group.memberIds.filter((m) => m !== person.id);
+          if (body.group === "new") db.groups.push({ memberIds: [person.id] });
+          else db.groups[body.group - 1].memberIds.push(person.id);
           saveDb(db);
           return send(res, 200, { ok: true });
         }

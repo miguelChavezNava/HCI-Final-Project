@@ -937,6 +937,8 @@ export default function App() {
   const [leaving, setLeaving] = useState(false);
   const currentRef = useRef(0);
   currentRef.current = current;
+  const groupNumberRef = useRef<number | null>(null);
+  groupNumberRef.current = group?.number ?? null;
 
   // Who is this visitor? A scan / QR link (?id=…) wins, then whatever this tab remembers.
   // If they already joined, pick up where they left off after a refresh.
@@ -1041,7 +1043,14 @@ export default function App() {
             setGroup(status.group);
             advance("matching");
           } else {
-            // Groups can only get smaller (someone is removed or leaves): keep the list current.
+            // Keep the group list current: people can leave, and the facilitator can move
+            // someone. If this visitor was moved, say so.
+            if (groupNumberRef.current !== null && groupNumberRef.current !== status.group.number) {
+              setNotice({
+                title: `You’ve been moved to Group ${String(status.group.number).padStart(2, "0")}.`,
+                text: "Your groupmates have changed. Check the list and find your new group at the table.",
+              });
+            }
             setGroup(status.group);
           }
         } else if (status.status === "waiting") {

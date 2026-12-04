@@ -1649,7 +1649,7 @@ html {
 
 .dev-row {
   display: grid;
-  grid-template-columns: 1fr 1.3fr 0.7fr 0.9fr 0.8fr;
+  grid-template-columns: 1fr 1.3fr 0.7fr 0.9fr 1.5fr;
   align-items: center;
   gap: 8px;
   padding: 12px 14px;
@@ -1750,7 +1750,7 @@ html {
   }
 
   .dev-row {
-    grid-template-columns: 0.9fr 1.2fr 0.7fr 0.9fr 0.9fr;
+    grid-template-columns: 0.9fr 1.2fr 0.7fr 0.9fr 1.5fr;
     font-size: 12px;
   }
 }
@@ -2024,4 +2024,57 @@ button.site-footer-link {
   .site-content > main {
     animation: none;
   }
+}
+
+/* ---------- Moving people between groups ---------- */
+
+.dev-move {
+  padding: 5px 12px;
+  border: 1px solid #c9ccef;
+  border-radius: 50px;
+  background: transparent;
+  color: #110e94;
+  font-family: "Alexandria:Medium", sans-serif;
+  font-size: 12px;
+}
+
+.dev-move:hover {
+  background: rgba(17, 14, 148, 0.07);
+}
+
+.dev-move:focus-visible {
+  outline: 3px solid rgba(17, 14, 148, 0.24);
+  outline-offset: 2px;
+}
+
+.dev-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dev-group-members .dev-move,
+.dev-group-members .dev-remove {
+  margin-left: 6px;
+}
+
+.move-field {
+  margin-top: 16px;
+}
+
+.move-field select {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #cdd6c6;
+  border-radius: 12px;
+  background: #fff;
+  color: #110e94;
+  font-family: "Alexandria:Medium", sans-serif;
+  font-size: 15px;
+}
+
+.confirm-button--primary {
+  border-color: #110e94;
+  background: #110e94;
+  color: #fff;
 }
