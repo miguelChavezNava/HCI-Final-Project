@@ -1275,7 +1275,7 @@ export default function App() {
   useEffect(() => {
     if (isDev) return;
     const sync = () => {
-      if (isDevHash()) return;
+      if (isDevHash() || /^#\/station(\/|$)/.test(window.location.hash)) return;
       const { pathname, search, hash } = window.location;
       const target = `#${addressFor({ screen: shown, personId: view.personId })}`;
       if (hash !== target) window.history.replaceState(null, "", `${pathname}${search}${target}`);

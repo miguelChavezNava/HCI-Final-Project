@@ -591,8 +591,7 @@ export default function DevScreen() {
             {passcodeSet ? (
               <>
                 <p className="dev-note">
-                  Enter the facilitator passcode. (On the computer running the site this page opens
-                  without it.)
+                  Enter the facilitator passcode to manage this station.
                 </p>
                 <label className="dev-field">
                   <span className="field-label">Passcode</span>

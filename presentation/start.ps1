@@ -7,6 +7,10 @@ $nodeExe = (Get-Command node -ErrorAction Stop).Source
 $dataRoot = Join-Path $appRoot 'presentation-data'
 New-Item -ItemType Directory -Path $dataRoot -Force | Out-Null
 if (-not (Test-Path -LiteralPath (Join-Path $appRoot 'dist/index.html'))) { throw 'Build SameHand first with npm run build, or use the prepared presentation folder.' }
+if (-not $LocalOnly -and (Test-Path -LiteralPath (Join-Path $dataRoot 'public.private.json'))) {
+    & (Join-Path $PSScriptRoot 'start-public.ps1') -NoBrowser:$NoBrowser
+    return
+}
 function Probe([string]$Url) { try { Invoke-RestMethod $Url -TimeoutSec 2 } catch { $null } }
 function Start-Node([string]$Script, [string]$Directory, [string]$LogRoot, [string]$Name) {
     New-Item -ItemType Directory -Path $LogRoot -Force | Out-Null

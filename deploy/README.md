@@ -1,5 +1,7 @@
 # Deploy SameHand with the automatic HandPrint station
 
+For the current presentation, `presentation/start-public.ps1` starts a protected HTTPS tunnel to the existing Node app on the laptop. It verifies facilitator authentication before publishing and uses a separate `presentation-data/public-demo/participants.json` store, without importing local records. It reuses a running tunnel where possible. This is a temporary presentation link: the laptop must stay awake and connected, and a new tunnel can get a different hostname. Permanent hosting is described below.
+
 Serve the built frontend and Node API from one HTTPS origin. The existing static-only deployment does not run the device API. The prepared local kit is already built; for source, use the repository toolchain, install dependencies from the lockfile, run `npm test` and `npm run build` first.
 
 The production runtime has no npm runtime dependencies beyond Node 22. Run `node server/index.js`, or build `docker build -f deploy/Dockerfile -t samehand .` after `dist/` exists. Mount durable storage at `/data` (writable by uid 1000), set the variables in environment.example through the host's private environment settings, and expose the app through the host's HTTPS service. `/api/health` checks the web process; an offline reader does not make the whole web application unhealthy.
