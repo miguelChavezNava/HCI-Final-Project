@@ -930,9 +930,8 @@
 
 .hunt-item {
   display: flex;
-  min-height: 78px;
-  align-items: center;
-  gap: 14px;
+  flex-direction: column;
+  gap: 10px;
   padding: 16px;
   border: 1px solid #ddd9d0;
   border-radius: 16px;
@@ -941,17 +940,51 @@
   font-family: "Alata:Regular", sans-serif;
   font-size: 16px;
   line-height: 1.45;
-  cursor: pointer;
   transition:
     background 160ms ease,
     border-color 160ms ease;
 }
 
-.hunt-item input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
+.hunt-item-row {
+  display: flex;
+  min-height: 46px;
+  align-items: center;
+  gap: 14px;
+}
+
+.hunt-item-toggle {
+  display: flex;
+  min-height: 46px;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hunt-item-hint {
+  color: #525b5a;
+  font-family: "Alexandria:Medium", sans-serif;
+  font-size: 11px;
+}
+
+.hunt-riddle {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 12px 14px;
+  border-left: 3px solid #d84528;
+  border-radius: 4px;
+  background: #f3efe4;
+  color: #110e94;
+  font-size: 15px;
+  line-height: 1.5;
 }
 
 .custom-checkbox {
@@ -960,12 +993,15 @@
   height: 24px;
   flex: 0 0 24px;
   place-items: center;
+  padding: 0;
   border: 1.5px solid #110e94;
   border-radius: 5px;
+  background: transparent;
   color: white;
   font-family: "Alexandria:SemiBold", sans-serif;
   font-size: 15px;
   line-height: 1;
+  cursor: pointer;
 }
 
 .hunt-item--done {
@@ -977,12 +1013,13 @@
   background: #110e94;
 }
 
-.hunt-item--done > span:last-child {
+.hunt-item--done .hunt-item-name {
   color: #52695f;
   text-decoration: line-through;
 }
 
-.hunt-item:has(input:focus-visible) {
+.hunt-item-toggle:focus-visible,
+.custom-checkbox:focus-visible {
   outline: 3px solid rgba(17, 14, 148, 0.18);
   outline-offset: 2px;
 }
@@ -1036,8 +1073,7 @@
 }
 
 .member-card:focus-visible,
-.group-ready-button:focus-visible,
-.hunt-item:focus-within {
+.group-ready-button:focus-visible {
   outline: 3px solid rgba(17, 14, 148, 0.22);
   outline-offset: 3px;
 }

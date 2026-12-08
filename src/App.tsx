@@ -185,12 +185,63 @@ const experienceSteps = [
   },
 ];
 
+// SCAVENGER HUNT: visitors only see "Item 1", "Item 2", ... Tapping an item opens its riddle.
+// To change the hunt, edit the answer (for your own reference) and the riddle lines below.
 const huntItems = [
-  "A small car",
-  "A rubber ducky",
-  "A plastic doll",
-  "A sport ball",
-  "A gold keychain",
+  {
+    answer: "Guitar",
+    riddle: [
+      "I'm made to play music, I have six strings,",
+      "Strum me with your fingers and listen, I sing!",
+      "Rock stars hold me up on the stage,",
+      "People can play me at any age.",
+    ],
+  },
+  {
+    answer: "Mickey Mouse",
+    riddle: [
+      "Two round ears and bright red shorts,",
+      "Big yellow shoes, a friend of all sorts.",
+      "My sweetheart wears a bow with flair.",
+      "\u201cOh boy!\u201d you'll hear me when I'm there.",
+    ],
+  },
+  {
+    answer: "Duck",
+    riddle: [
+      "I waddle on land and glide on a pond,",
+      "Of bread crumbs I'm known to be fond.",
+      "Water rolls right off my back,",
+      "And when I talk, I say...",
+    ],
+  },
+  {
+    answer: "Nutcracker",
+    riddle: [
+      "I stand like a soldier, all painted and proud,",
+      "My jaw does the work, though I don't talk aloud.",
+      "At Christmas I dance in a famous ballet.",
+      "Bring me a walnut and I'll crack away.",
+    ],
+  },
+  {
+    answer: "Football",
+    riddle: [
+      "I'm pointy at both ends, with laces up top,",
+      "I spiral through air and I wobble and hop.",
+      "They throw me and kick me and carry me far,",
+      "Cross the goal line with me and you're a star.",
+    ],
+  },
+  {
+    answer: "Car",
+    riddle: [
+      "I have four wheels and a horn that goes beep,",
+      "You drive me to school or to places you keep.",
+      "Turn on my engine and off we will go,",
+      "Stop at the red light, and green means \u201cGo!\u201d",
+    ],
+  },
 ];
 
 /* ---------- Screens ---------- */
@@ -844,6 +895,7 @@ function PersonProfile({ person, onBack }: { person: GroupMember; onBack: () => 
 
 function ActivityScreen({ groupNumber }: { groupNumber: number }) {
   const [completed, setCompleted] = useState<boolean[]>(huntItems.map(() => false));
+  const [openItem, setOpenItem] = useState<number | null>(null);
   const completedCount = completed.filter(Boolean).length;
 
   const toggleItem = (index: number) => {
@@ -872,7 +924,7 @@ function ActivityScreen({ groupNumber }: { groupNumber: number }) {
         <section className="how-to-play">
           <h2>HOW TO PLAY</h2>
           {[
-            "Look for the five items around the venue.",
+            `Solve the riddles to find the ${huntItems.length} items around the venue.`,
             "Take a photo of each thing you find.",
             "Check it off and keep searching.",
             "Once you’re done, return to the table and claim a prize!",
@@ -888,25 +940,49 @@ function ActivityScreen({ groupNumber }: { groupNumber: number }) {
           <div className="hunt-list-heading">
             <h2>Your group’s photo list</h2>
             <p>
-              {completedCount} of {huntItems.length} found · check off after each photo
+              {completedCount} of {huntItems.length} found · tap an item for its riddle
             </p>
           </div>
           <div className="hunt-items">
             {huntItems.map((item, index) => (
-              <label
-                className={`hunt-item ${completed[index] ? "hunt-item--done" : ""}`}
-                key={item}
+              <div
+                className={`hunt-item ${completed[index] ? "hunt-item--done" : ""} ${
+                  openItem === index ? "hunt-item--open" : ""
+                }`}
+                key={item.answer}
               >
-                <input
-                  type="checkbox"
-                  checked={completed[index]}
-                  onChange={() => toggleItem(index)}
-                />
-                <span className="custom-checkbox" aria-hidden="true">
-                  {completed[index] ? "✓" : ""}
-                </span>
-                <span>{item}</span>
-              </label>
+                <div className="hunt-item-row">
+                  <button
+                    type="button"
+                    className="custom-checkbox"
+                    role="checkbox"
+                    aria-checked={completed[index]}
+                    aria-label={`Item ${index + 1} found`}
+                    onClick={() => toggleItem(index)}
+                  >
+                    {completed[index] ? "\u2713" : ""}
+                  </button>
+                  <button
+                    type="button"
+                    className="hunt-item-toggle"
+                    aria-expanded={openItem === index}
+                    aria-controls={`riddle-${index}`}
+                    onClick={() => setOpenItem(openItem === index ? null : index)}
+                  >
+                    <span className="hunt-item-name">Item {index + 1}</span>
+                    <span className="hunt-item-hint" aria-hidden="true">
+                      {openItem === index ? "Hide riddle" : "Show riddle"}
+                    </span>
+                  </button>
+                </div>
+                {openItem === index && (
+                  <p className="hunt-riddle" id={`riddle-${index}`}>
+                    {item.riddle.map((line) => (
+                      <span key={line}>{line}</span>
+                    ))}
+                  </p>
+                )}
+              </div>
             ))}
           </div>
           {completedCount === huntItems.length && (
