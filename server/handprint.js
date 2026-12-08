@@ -110,6 +110,7 @@ export function createHandprintFeed({ clock = Date.now, uuid, allowTest = false,
     }
     return {
       measurementSessionId: active?.id ?? null,
+      sourceContextId: latest ? JSON.stringify([latest.streamId,latest.readerSessionId,latest.layoutId,latest.calibrationId]) : null,
       status,
       unit: "mm",
       readingId: valid ? stable.readingId : null,
@@ -124,6 +125,7 @@ export function createHandprintFeed({ clock = Date.now, uuid, allowTest = false,
       detail: latest && now < latest.expiresAt ? latest.detail : "No fresh reader measurement.",
       // Remaining lifetime lets the browser expire a reply even if its next poll stalls.
       validForMs: valid ? Math.max(0, latest.expiresAt - now) : 0,
+      sourceValidForMs: latest ? Math.max(0, latest.expiresAt - now) : 0,
       mode: latest?.mode ?? null,
       validationStatus: latest?.mode === "prototype-estimate" ? "not_validated" : "position_checked",
       estimateProfileId: latest?.estimateProfileId ?? null,

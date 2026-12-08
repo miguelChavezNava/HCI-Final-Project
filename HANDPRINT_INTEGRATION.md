@@ -10,6 +10,8 @@ Double-click Start SameHand.cmd. It opens http://127.0.0.1:3004/#/station and co
 
 The QR scan identifies a new guest; RFID detects the copper slider's category and cannot identify a hand arriving or a person changing. No record is saved merely because the slider is stationary. Polling and station reload do not reroll a value. A brief reception loss hides it; returning to the same range during that check-in restores it. Each range has one assignment per check-in. A claim consumes its QR, with idempotent recovery for the same phone's retry. A second phone must scan the new station QR. The facilitator's older manual Capture/New code flow remains available as a fallback and suspends the automatic station until it is reopened.
 
+Station QR tickets last up to two minutes. A brief fresh RF interruption hides the number while retaining the same scannable ticket; the phone waits up to eight seconds for a new stable reading of that same range. It never saves the earlier stale reading. Changed source sessions, changed ranges, expired/stale data, Pause and consumed codes still reject the claim. Local station screens refresh the phone network address every five seconds so a Wi-Fi change does not leave the previous address encoded in the QR.
+
 Ruler entry (inches or mm) remains available and is not randomized. Anyone can join without a hand measurement.
 
 ## What the range means
