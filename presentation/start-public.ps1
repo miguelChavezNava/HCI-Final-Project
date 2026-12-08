@@ -48,6 +48,14 @@ function Start-PublicWeb([string]$BaseUrl) {
     $access=Probe ('http://127.0.0.1:'+$Port+'/api/admin/status')
     if ($access.admin -ne $false -or -not $access.passcodeSet) { Stop-Process -Id $process.Id;throw 'Public facilitator access was not protected; publication stopped.' }
 }
+$readerExe=Join-Path (Split-Path $appRoot -Parent) 'ReaderService\Reader\bin\HandPrintFastLive.exe'
+$readers=@(Get-Process -Name HandPrintFastLive -ErrorAction SilentlyContinue)
+if ($readers | Where-Object {$_.Path -ne $readerExe}) { throw 'An older HandPrint reader app is open. Close it, then run this launcher again.' }
+foreach ($reader in $readers) {
+    $readerDetails=Get-CimInstance Win32_Process -Filter ('ProcessId='+$reader.Id)
+    if ($readerDetails.CommandLine -notmatch '--setup-board') { throw 'HandPrint is open in a different mode. Close that reader window, then run Start Public SameHand.cmd again.' }
+}
+if (-not $readers) { Start-Process -FilePath $readerExe -ArgumentList '--setup-board' -WorkingDirectory (Split-Path $readerExe) -WindowStyle Hidden }
 $controller=Probe 'http://127.0.0.1:8767/api/frame'
 if (-not $controller) { & (Join-Path $PSScriptRoot 'start.ps1') -LocalOnly -NoBrowser }
 $controller=Probe 'http://127.0.0.1:8767/api/frame'
@@ -64,14 +72,27 @@ if ($config.facilitatorPasscode.Length -lt 32) { throw 'The private public-stati
 $tunnel=Owned 'public-tunnel' $TunnelExe
 $public=Owned 'public-samehand' $webScript
 if ($tunnel -and $public -and $config.url -and (Probe ('http://127.0.0.1:'+$Port+'/api/health'))) {
-    Write-Output ('Public SameHand station: '+$config.url+'/#/station')
-    if (-not $NoBrowser) { Start-Process ($config.url+'/#/station') }
-    return
+    $remoteHealth=Probe ($config.url.TrimEnd('/')+'/api/health')
+    if ($remoteHealth.version -eq 5) {
+        Write-Output ('Public SameHand station: '+$config.url+'/#/station')
+        if (-not $NoBrowser) { Start-Process ($config.url+'/#/station') }
+        return
+    }
+    Write-Output 'The previous public link is unavailable. Replacing the expired tunnel.'
+    Stop-Process -Id $tunnel.ProcessId
+    $tunnel=$null
 }
 if ($public) { Stop-Process -Id $public.ProcessId }
 if (Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue) { throw 'The public station port is already in use by another process.' }
 # Verify the isolated, authenticated app before starting any public tunnel.
 Start-PublicWeb $config.url
+if ($tunnel) {
+    $remoteHealth=if($config.url){Probe ($config.url.TrimEnd('/')+'/api/health')}else{$null}
+    if ($remoteHealth.version -ne 5) {
+        Stop-Process -Id $tunnel.ProcessId
+        $tunnel=$null
+    }
+}
 if (-not $tunnel) {
     $tunnel=Start-Process -FilePath $TunnelExe -ArgumentList @('tunnel','--no-autoupdate','--protocol','http2','--edge-ip-version','4','--url',('http://127.0.0.1:'+$Port)) -WorkingDirectory $appRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $dataRoot 'public-tunnel.log') -RedirectStandardError (Join-Path $dataRoot 'public-tunnel-error.log')
     Set-Content -LiteralPath (Join-Path $dataRoot 'public-tunnel.pid') -Value $tunnel.Id
@@ -87,6 +108,15 @@ $initialUrl=$config.url
 $config.url=$url;$config.port=$Port
 $config | ConvertTo-Json | Set-Content -LiteralPath $configFile -Encoding ASCII
 if ($initialUrl -ne $url) { $public=Owned 'public-samehand' $webScript;Stop-Process -Id $public.ProcessId;Start-PublicWeb $url }
+$remoteHealth=$null
+$publicReadyDeadline=[DateTime]::UtcNow.AddSeconds(45)
+do {
+    $remoteHealth=Probe ($url+'/api/health')
+    if ($remoteHealth.version -ne 5 -and [DateTime]::UtcNow -lt $publicReadyDeadline) { Start-Sleep -Seconds 1 }
+} while ($remoteHealth.version -ne 5 -and [DateTime]::UtcNow -lt $publicReadyDeadline)
+if ($remoteHealth.version -ne 5) {
+    throw 'The local app is running, but its public link is not reachable yet. Wait 30 seconds and run Start Public SameHand.cmd again. If it still fails, check this laptop internet connection. Local reader recovery: http://127.0.0.1:8767/'
+}
 Set-Content -LiteralPath (Join-Path $dataRoot 'public-url.txt') -Value $url
 Write-Output ('Public SameHand station: '+$url+'/#/station')
 Write-Output 'Guests can use cellular data or any Wi-Fi. Keep this laptop awake and connected; this presentation URL lasts while the tunnel runs.'

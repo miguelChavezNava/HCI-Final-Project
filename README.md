@@ -1,6 +1,6 @@
 # SameHand
 
-[Open the live presentation app](https://drainage-retailers-municipal-diagram.trycloudflare.com/)
+[Open the live presentation app](https://shake-leave-unlimited-strain.trycloudflare.com/)
 
 SameHand connects a HandPrint RFID slider to a participant's check-in, profile and group. The station prepares a QR automatically from a fresh stable tag range; scanning saves the assigned estimate and opens the profile flow. Guests can also join without a hand measurement.
 

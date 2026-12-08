@@ -40,11 +40,15 @@ if ($controller -and $controller.controllerVersion -ne 'handprint-controller-v3'
     Stop-Process -Id $ownedId
     $controller = $null
 }
+$readerExe = Join-Path $ReaderServiceRoot 'Reader/bin/HandPrintFastLive.exe'
+$readers = @(Get-Process -Name HandPrintFastLive -ErrorAction SilentlyContinue)
+if ($readers | Where-Object { $_.Path -ne $readerExe }) { throw 'Another HandPrint reader app is open. Close that app, then start this kit again; only one app can own the USB reader.' }
+foreach ($reader in $readers) {
+    $readerDetails=Get-CimInstance Win32_Process -Filter ('ProcessId='+$reader.Id)
+    if ($readerDetails.CommandLine -notmatch '--setup-board') { throw 'HandPrint is open in a different mode. Close that reader window, then run this launcher again.' }
+}
+if (-not $readers) { Start-Process -FilePath $readerExe -ArgumentList '--setup-board' -WorkingDirectory (Split-Path $readerExe) -WindowStyle Hidden }
 if (-not $controller) {
-    $readerExe = Join-Path $ReaderServiceRoot 'Reader/bin/HandPrintFastLive.exe'
-    $readers = @(Get-Process -Name HandPrintFastLive -ErrorAction SilentlyContinue)
-    if ($readers | Where-Object { $_.Path -ne $readerExe }) { throw 'Another HandPrint reader app is open. Close that app, then start this kit again; only one app can own the USB reader.' }
-    if (-not $readers) { Start-Process -FilePath $readerExe -ArgumentList '--setup-board' -WorkingDirectory (Split-Path $readerExe) -WindowStyle Hidden }
     Start-Node (Join-Path $ReaderServiceRoot 'Source/server.cjs') $ReaderServiceRoot (Join-Path $ReaderServiceRoot 'Data') 'server'
     for ($i = 0; $i -lt 30 -and -not $controller; $i++) { Start-Sleep -Milliseconds 200; $controller = Probe ($controllerUrl + '/api/frame') }
 }
