@@ -1,0 +1,6 @@
+bin/
+vendor/
+FastData/
+recorded-profile.json
+held-out-replay.json
+*.failure.txt

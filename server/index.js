@@ -53,10 +53,11 @@ function serveStatic(req, res) {
 
 const api = apiMiddleware();
 
-http
+const server = http
   .createServer((req, res) => {
     api(req, res, () => serveStatic(req, res));
   })
   .listen(port, "0.0.0.0", () => {
     console.log(`SameHand running on http://localhost:${port}`);
   });
+server.on("close", () => api.close?.());

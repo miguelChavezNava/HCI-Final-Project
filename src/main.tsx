@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import {HandprintStation,HandprintClaim} from "./HandprintStation";
 import "./index.css";
 
 // Load every font right away. Fonts are otherwise fetched the first time a screen uses them, and
@@ -17,8 +18,18 @@ for (const face of [
   document.fonts?.load(face).catch(() => {});
 }
 
+function Root(){
+  const [hash,setHash]=React.useState(window.location.hash);
+  React.useEffect(()=>{const change=()=>setHash(window.location.hash);window.addEventListener("hashchange",change);return()=>window.removeEventListener("hashchange",change);},[]);
+  const params=new URLSearchParams(window.location.search);
+  if(/^#\/station(\/|$)/.test(hash))return <HandprintStation/>;
+  if(params.has("station"))return <HandprintClaim ticket={params.get("station")||""}/>;
+  if(params.get("join")==="1")return <HandprintClaim skip/>;
+  return <App/>;
+}
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <App />
+    <Root />
   </React.StrictMode>,
 );

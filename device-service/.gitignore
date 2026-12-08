@@ -1,0 +1,5 @@
+Data/
+Reader/bin/
+Reader/vendor/
+*.log
+*.pid
