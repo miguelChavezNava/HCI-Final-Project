@@ -53,13 +53,14 @@ export function HandprintStation(){
 }
 
 function randomClaimId(){const bytes=new Uint8Array(16);crypto.getRandomValues(bytes);return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");}
-export function HandprintClaim({ticket,skip=false}:{ticket?:string;skip?:boolean}){
+export function HandprintClaim({ticket,skip=false,tap=false}:{ticket?:string;skip?:boolean;tap?:boolean}){
  const [error,setError]=useState(""),[retry,setRetry]=useState(0),[waiting,setWaiting]=useState(false);
- const [claimId]=useState(()=>{const key=skip?"samehand:skip-claim":"samehand:station-claim:"+ticket;let id:string|null=null;try{id=sessionStorage.getItem(key);}catch{}if(!id){id=randomClaimId();try{sessionStorage.setItem(key,id);}catch{}}return id;});
+ const claimKey=skip?"samehand:skip-claim":tap?"samehand:tap-claim":"samehand:station-claim:"+ticket;
+ const [claimId]=useState(()=>{let id:string|null=null;try{id=sessionStorage.getItem(claimKey);}catch{}if(!id){id=randomClaimId();try{sessionStorage.setItem(claimKey,id);}catch{}}return id;});
  useEffect(()=>{let done=false;const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),8000);
   async function claim(){
    while(!done&&!controller.signal.aborted){
-    try{return await request<{id:string;token:string;handLengthMm:number|null;handMeasurement?:{simulatedWithinBand?:boolean}}>(skip?"/api/station/skip":"/api/station/claim",{method:"POST",body:skip?{claimId}:{ticket,claimId},signal:controller.signal});}
+    try{return await request<{id:string;token:string;handLengthMm:number|null;handMeasurement?:{simulatedWithinBand?:boolean}}>(skip?"/api/station/skip":tap?"/api/station/tap":"/api/station/claim",{method:"POST",body:skip||tap?{claimId}:{ticket,claimId},signal:controller.signal});}
     catch(problem){if(!(problem instanceof ReadingPendingError))throw problem;setWaiting(true);await new Promise(resolve=>setTimeout(resolve,350));}
    }
    throw new DOMException("Waiting for reader timed out.","AbortError");
@@ -68,10 +69,10 @@ export function HandprintClaim({ticket,skip=false}:{ticket?:string;skip?:boolean
   void claim().then(person=>{
    if(done)return;try{sessionStorage.removeItem("interactive-profile:draft");sessionStorage.removeItem("interactive-profile:participant");
    sessionStorage.setItem("samehand:last-station-estimate",JSON.stringify({id:person.id,mm:person.handLengthMm,simulated:!!person.handMeasurement?.simulatedWithinBand}));
-   if(skip)sessionStorage.removeItem("samehand:skip-claim");}catch{}
+   if(skip||tap)sessionStorage.removeItem(claimKey);}catch{}
    window.location.replace(`${window.location.pathname}?id=${encodeURIComponent(person.id)}&t=${encodeURIComponent(person.token)}#/`);
-  }).catch(problem=>{if(!done)setError(problem instanceof Error&&problem.name!=="AbortError"?problem.message:"Connection interrupted. Try again to recover the same check-in.");}).finally(()=>clearTimeout(timeout));
+  }).catch(problem=>{if(!done)setError(problem instanceof Error&&problem.name!=="AbortError"?problem.message:tap?"No steady hand reading yet. Keep the slider still, then try again.":"Connection interrupted. Try again to recover the same check-in.");}).finally(()=>clearTimeout(timeout));
   return()=>{done=true;controller.abort();clearTimeout(timeout);};
- },[ticket,skip,claimId,retry]);
- return <main className="station-claim"><p className="eyebrow">SAMEHAND</p><h1>{error?"Let’s get you checked in.":"Saving your check-in…"}</h1><p role="status">{error||(waiting?"Waiting for a steady reading. Keep the slider still; your profile will open automatically.":"Your profile opens automatically.")}</p>{error&&<><button className="action-button action-button--blue" onClick={()=>{setError("");setRetry(n=>n+1);}}>Try again</button><p>For an expired code, scan the current code at the hand station.</p><a href="?join=1">Join without a hand measurement</a></>}</main>;
+ },[ticket,skip,tap,claimKey,claimId,retry]);
+ return <main className="station-claim"><p className="eyebrow">SAMEHAND</p><h1>{error?"Let’s get you checked in.":"Saving your check-in…"}</h1><p role="status">{error||(waiting?"Waiting for a steady reading. Keep the slider still; your profile will open automatically.":"Your profile opens automatically.")}</p>{error&&<><button className="action-button action-button--blue" onClick={()=>{setError("");setRetry(n=>n+1);}}>Try again</button><p>{tap?"Set the bar for your hand and lift your hand before trying again.":"For an expired code, scan the current code at the hand station."}</p><a href="?join=1">Join without a hand measurement</a></>}</main>;
 }

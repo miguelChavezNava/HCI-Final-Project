@@ -22,8 +22,10 @@ test("authenticated laptop relay → automatic station QR → phone check-in →
  const people=[];
  for(const mm of [148,172]){
   const ready=await until(async()=>{const s=(await call("/api/station/state",undefined,auth)).data;return s.status==="ready"?s:null;},"automatic station ready");assert.equal(ready.estimate,mm);
-  const claimId=crypto.randomUUID(),body={ticket:ready.ticket,claimId};const saved=await call("/api/station/claim",body);
-  assert.equal(saved.status,200);assert.equal(saved.data.handLengthMm,mm);assert.equal((await call("/api/station/claim",body)).data.id,saved.data.id);
+  const claimId=crypto.randomUUID(),body={ticket:ready.ticket,claimId},route=mm===148?"/api/station/claim":"/api/station/tap";
+  if(route.endsWith("/tap"))assert.equal((await call(route,body,{Origin:"https://foreign.example"})).status,403);
+  const saved=await call(route,body);
+  assert.equal(saved.status,200);assert.equal(saved.data.handLengthMm,mm);assert.equal((await call(route,body)).data.id,saved.data.id);
   assert.equal((await call("/api/station/claim",{...body,claimId:crypto.randomUUID()})).status,409);
   const visitor={"x-person-token":saved.data.token};assert.equal((await call(`/api/people/${saved.data.id}/profile`,{profile:{name:"Test guest"}},visitor,"PUT")).status,200);people.push(saved.data);
  }

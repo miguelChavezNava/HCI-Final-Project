@@ -45,6 +45,15 @@ export function createHandprintStation({feed,createPerson,clock=Date.now,automat
     return person;
   }
   function skip(claimId){if(!claimIdOk(claimId))throw fail(400,"Start a new check-in.");const key="skip:"+claimId;return replay(key,claimId)||remember(key,claimId,createPerson(null));}
+  function tap(claimId){
+    if(!claimIdOk(claimId))throw fail(400,"Open the hand check-in link again.");
+    const key="tap:"+claimId,old=replay(key,claimId);if(old)return old;
+    const state=snapshot();
+    if(!state.enabled)throw fail(409,"The hand station is paused. Ask the facilitator to resume it.");
+    if(state.status!=="ready"||!ticket)throw fail(425,"Waiting for a fresh, steady slider reading. Set the bar for your hand, lift your hand, and keep the slider still.");
+    // Reuse the QR capture path, including its fresh-data and single-use checks.
+    return remember(key,claimId,claim(ticket.token,claimId));
+  }
   if(automatic)start();
-  return {start,suspend,snapshot,claim,skip};
+  return {start,suspend,snapshot,claim,skip,tap};
 }
