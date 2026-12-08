@@ -18,6 +18,10 @@ test('warm RF duty cycle accepts four real batches and still rejects a stale str
  const app=createServer({readerRoot:reader,dataRoot:data,importSaved:false});
  try {
   assert.equal(app.frame().decision.count,5);assert.equal(app.frame().decision.valid,true);
+  assert.equal(app.frame().thermal.sensorAgeMs,0);
+  fs.writeFileSync(path.join(session,'reader-status.json'),JSON.stringify({...status,UpdatedUtc:new Date(now-9000).toISOString()}));
+  assert.equal(app.frame().streaming,false);assert.equal(app.frame().measurement.estimateMm,null);
+  assert.equal(app.frame().thermal.sensorAgeMs,0);assert.ok(app.frame().thermal.statusAgeMs>=9000);
   fs.writeFileSync(path.join(session,'reader-status.json'),JSON.stringify({...status,RfActive:false,Finished:true}));
   assert.equal(app.frame().streaming,false);assert.equal(app.frame().measurement.estimateMm,null);
   fs.writeFileSync(path.join(session,'reader-status.json'),JSON.stringify({...status,TemperatureC:70}));

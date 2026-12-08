@@ -68,7 +68,10 @@ function createServer(options={}){
    meaning:!streaming?'No fresh data':visible[i]?'Reporting':model.ready?'Quiet / inferred covered':'Quiet; coverage unconfirmed'}));
   const gaps=recent.length===2?(recent[1].hostUtc-recent[0].hostUtc):null;
   return {controllerVersion:'handprint-controller-v3',utc:new Date(now).toISOString(),sessionId:current?.id||null,layoutId:state.layoutId,frameSequence:last?.id??0,streaming,feedAgeMs:feedAge,batchCadenceMs:gaps,hostTimeExact:!!last?.hostTimeExact,
-   thermal:{temperatureC:status?.TemperatureC??null,ageMs:Number.isFinite(temperatureAge)?temperatureAge:null,rfActive:!!status?.RfActive,safe:safeTemperature,stopC:70,restartC:55,warningC:60},
+   thermal:{temperatureC:status?.TemperatureC??null,ageMs:Number.isFinite(temperatureAge)?temperatureAge:null,
+    sensorAgeMs:status&&C.finite(status.TemperatureAgeSeconds)?status.TemperatureAgeSeconds*1000:null,
+    statusAgeMs:Number.isFinite(statusAge)?statusAge:null,
+    rfActive:!!status?.RfActive,safe:safeTemperature,stopC:70,restartC:55,warningC:60},
    readerMessage:status?.Status||'Open the reader and click Reconnect',command:read(path.join(board,'reader-control-status.json')),tags,decision,stableMs,
    model:{ready:model.ready,id:model.id,min:model.min,max:model.max,reason:model.reason,fits:model.fits},geometry:state.geometry,estimateProfile:state.estimateProfile||null,estimateScale,
    endpoints:{minimum:state.minimum?{count:state.minimum.count,batches:state.minimum.batches.length,source:state.minimum.source}:null,maximum:state.maximum?{count:state.maximum.count,batches:state.maximum.batches.length,source:state.maximum.source}:null},

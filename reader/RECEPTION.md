@@ -10,4 +10,8 @@ The reader records its acquisition policy in session metadata. The controller in
 
 The controller accepts four actual inventory batches over up to 4.5 seconds to accommodate warm operation. Its newest-batch, sensor freshness, contiguous-tag-pattern, and stable-reading checks remain active. Public QR capture still requires a fresh stable estimate. Values selected randomly within a saved tag band remain labelled as simulated within-band estimates.
 
+Status transport age and the native temperature sensor's age are reported separately. A delayed status-file update still blocks capture, but does not by itself trigger a latched thermal pause. A fresh report of stale native sensor data, an actual high temperature, or a native thermal-stop message still stops and latches RF. The native reader's independent 8-second sensor guard and 70°C cutoff remain unchanged.
+
+For the tested acrylic/copper assembly, support the external antenna above the exposed tag row, white face down, approximately 20–30 cm from the stickers. The underside placement produced extended reception dropouts. Both assembled positions were rechecked with the antenna above: three exposed/four covered and two exposed/five covered. Keep the antenna, tag placement, and copper geometry fixed after these checks.
+
 The manufacturer's [MercuryAPI guide](https://www.jadaktech.com/wp-content/uploads/2024/06/ThingMagic-MercuryAPI-Programmer-Guide-1_37_3.pdf) documents `/reader/region/hopTime`. The implementation changes the hop duration, not the frequencies, region, or transmit power.
