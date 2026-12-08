@@ -48,3 +48,37 @@ test("joining without measurement is idempotent and does not consume another gue
  const f=fixture(),ready=f.settle();const p=f.station.skip(one);assert.equal(p.handLengthMm,null);assert.deepEqual(f.station.skip(one),p);assert.equal(f.people.length,1);
  assert.equal(f.station.snapshot().ticket,ready.ticket);assert.equal(f.station.claim(ready.ticket,two).handLengthMm,148);
 });
+
+test("a reusable tap link captures the current QR estimate and retries recover the same guest",()=>{
+ const f=fixture(),ready=f.settle();
+ const person=f.station.tap(one);assert.equal(person.handLengthMm,ready.estimate);assert.equal(f.people.length,1);
+ assert.deepEqual(f.station.tap(one),person);assert.equal(f.people.length,1);
+ assert.throws(()=>f.station.claim(ready.ticket,two),{status:409});
+ assert.throws(()=>f.station.tap(two),{status:425});assert.equal(f.people.length,1);
+ f.advance(1600);f.station.snapshot();const next=f.settle(6);
+ assert.notEqual(next.estimate,person.handLengthMm);
+ assert.deepEqual(f.station.tap(one),person);assert.equal(f.people.length,1);
+ assert.equal(f.station.tap(two).handLengthMm,next.estimate);assert.equal(f.people.length,2);
+});
+
+test("a tap link cannot save a missing, uncertain, stale or paused reading",()=>{
+ const f=fixture();assert.throws(()=>f.station.tap(one),{status:425});
+ assert.throws(()=>f.station.tap("invalid"),{status:400});
+ f.settle();f.uncertain();assert.throws(()=>f.station.tap(one),{status:425});
+ f.settle();f.advance(1600);assert.throws(()=>f.station.tap(one),{status:425});
+ f.station.suspend();assert.throws(()=>f.station.tap(one),{status:409});assert.equal(f.people.length,0);
+});
+
+test("one reusable link serves fifteen sequential guests with separate saved estimates and identities",()=>{
+ const f=fixture(),people=[];
+ for(let i=0;i<15;i++){
+  if(i){f.advance(1600);f.station.snapshot();}
+  const ready=f.settle(i%2?6:5),nonce=crypto.randomUUID(),person=f.station.tap(nonce);
+  assert.equal(person.handLengthMm,ready.estimate);assert.deepEqual(f.station.tap(nonce),person);
+  assert.throws(()=>f.station.tap(crypto.randomUUID()),{status:425});
+  people.push(person);
+ }
+ assert.equal(f.people.length,15);assert.equal(new Set(people.map(p=>p.id)).size,15);
+ assert.equal(new Set(people.map(p=>p.token)).size,15);
+ assert.ok(people.some(p=>p.handLengthMm!==people[0].handLengthMm));
+});

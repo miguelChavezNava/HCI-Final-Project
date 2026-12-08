@@ -1,0 +1,24 @@
+TOQUE / NFC CHECK-IN WITH A HAND ESTIMATE
+
+Set the existing Toque link's destination to the current SameHand public origin
+followed by /?tap=1 . Do not copy a URL containing ?station=... into a permanent
+NFC sticker: that URL is a short-lived, single-guest QR ticket.
+
+The reusable tap link claims the current fresh, stable station estimate through
+the same capture checks as the QR. It opens that guest's profile with the estimate
+already saved. Retries from the same browser recover the same check-in. The station
+prepares the next guest after the claim; use one person at the board at a time.
+
+Before tapping: wrist at zero, move the bar to the straight middle fingertip,
+then lift the hand and leave the bar still. The guest then taps the Toque sticker
+or opens its link on their phone. No facilitator passcode is needed on the phone.
+
+A paused station, missing reader data or an uncertain pattern cannot save a size.
+The page waits briefly, then offers retry or joining without a measurement.
+
+The SameHand public origin still depends on the laptop and its temporary tunnel.
+If the starter replaces that origin, update only the destination in Toque. The
+physical NFC sticker's Toque address can stay unchanged. Internet remains required
+for this public flow. Local-only mode supports the reader laptop, not guest phones.
+
+Current within-band numbers are simulated, unvalidated prototype estimates.

@@ -372,6 +372,7 @@ export function apiMiddleware(options = {}) {
         if(method==="GET"&&parts[2]==="state"){requireAdmin(req);return send(res,200,{...station.snapshot(),device:device.snapshot()});}
         if(method==="POST"&&parts[2]==="start"){requireAdmin(req);return send(res,200,station.start());}
         if(method==="POST"&&parts[2]==="claim"){const body=await readJson(req,1000);return send(res,200,station.claim(body.ticket,body.claimId));}
+        if(method==="POST"&&parts[2]==="tap"){const body=await readJson(req,1000);return send(res,200,station.tap(body.claimId));}
         if(method==="POST"&&parts[2]==="skip"){const body=await readJson(req,1000);return send(res,200,station.skip(body.claimId));}
         throw fail(404,"Not found.");
       }

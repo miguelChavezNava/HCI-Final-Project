@@ -24,6 +24,7 @@ function Root(){
   const params=new URLSearchParams(window.location.search);
   if(/^#\/station(\/|$)/.test(hash))return <HandprintStation/>;
   if(params.has("station"))return <HandprintClaim ticket={params.get("station")||""}/>;
+  if(params.get("tap")==="1")return <HandprintClaim tap/>;
   if(params.get("join")==="1")return <HandprintClaim skip/>;
   return <App/>;
 }
