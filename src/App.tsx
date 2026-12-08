@@ -165,7 +165,7 @@ const draftStore = {
 const experienceSteps = [
   {
     title: "Scan your hand",
-    body: "This part is already complete! The only data recorded is the length of your hand, which will be used to match you with a group of people with similar lengths! This data will be destroyed after the experience.",
+    body: "Your hand-size check-in is complete. This prototype can assign a random estimate within a detected size range for grouping; it does not measure your exact position within that range. You can also join without a hand measurement. Ask a facilitator to delete your data after the experience.",
   },
   {
     title: "Create a profile",
@@ -382,7 +382,7 @@ function HomeScreen({ onStart }: { onStart: () => void }) {
         <div className="home-heading">
           <p className="home-eyebrow">WELCOME!</p>
           <h1>
-            Your scan is done.
+            Your check-in is done.
             <br />
             Here’s what you’ll do next!
           </h1>
@@ -1044,6 +1044,7 @@ export default function App() {
     return found?.id ?? null;
   });
   const [restoring, setRestoring] = useState(startId !== null);
+  const [stationEstimate]=useState<{id:string;mm:number|null;simulated:boolean}|null>(()=>{try{const value=JSON.parse(sessionStorage.getItem("samehand:last-station-estimate")||"null");return value?.id===startId?value:null;}catch{return null;}});
   const [restoreFailed, setRestoreFailed] = useState(false);
 
   // Move forward to the next section.
@@ -1367,6 +1368,7 @@ export default function App() {
     <div className="site">
       <SiteHeader />
       <div className="site-content">
+        {!isDev&&participantId&&stationEstimate?.id===participantId&&<p className="reset-notice">{stationEstimate.mm==null?"You joined without a hand measurement.":`Your hand-size estimate: ${(stationEstimate.mm/25.4).toFixed(1)} in (${stationEstimate.mm} mm).`}{stationEstimate.simulated&&<small> Randomly assigned within the detected range; accuracy unvalidated.</small>}</p>}
         {notice && !isDev && (
           <p className="reset-notice" role="status">
             {notice.title && <strong>{notice.title}</strong>}

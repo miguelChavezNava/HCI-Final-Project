@@ -38,6 +38,9 @@ export class NotFoundError extends Error {
 /** The facilitator needs to sign in (or their sign-in expired, e.g. the server restarted). */
 export class AuthError extends Error {}
 
+/** A station scan is valid, but a fresh steady RF reading must return before it can be saved. */
+export class ReadingPendingError extends Error {}
+
 /** This visitor's secret check-in token is missing or wrong (for example an old QR link). */
 export class ForbiddenError extends Error {}
 
@@ -108,6 +111,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     const message = (data as { error?: string } | null)?.error;
     if (response.status === 401) throw new AuthError(message || "Sign-in required.");
     if (response.status === 403) throw new ForbiddenError(message || "Not allowed.");
+    if (response.status === 425) throw new ReadingPendingError(message || "Waiting for the slider reading.");
     throw new Error(message || `Request failed (${response.status})`);
   }
   return data as T;

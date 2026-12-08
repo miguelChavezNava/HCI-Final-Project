@@ -1,0 +1,14 @@
+.git
+node_modules
+reader
+device-service
+presentation-data
+**/presentation-data
+**/data
+**/Data
+.env*
+**/*.private.json
+**/*.log
+**/*.pid
+*.zip
+.figma

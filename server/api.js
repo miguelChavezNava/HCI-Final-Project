@@ -39,6 +39,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHandprintFeed } from "./handprint.js";
+import { createHandprintDevice } from "./handprint-device.js";
+import { createHandprintStation } from "./handprint-station.js";
+import { createRemoteHandprintDevice } from "./handprint-remote.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DATA_FILE = process.env.DATA_FILE || path.join(here, "data", "db.json");
@@ -221,7 +225,9 @@ function readyCount(db) {
 // The facilitator's view of a person (includes hand length). Secrets never leave the server.
 function facilitatorPerson(person) {
   const { token: _token, publicId: _publicId, ...rest } = person;
-  return rest;
+  // The legacy field stays in inches for old records and grouping clients.
+  return { ...rest, handLengthMm: person.handLengthMm ??
+    (person.handLength == null ? null : Math.round(person.handLength * 25.4 * 10) / 10) };
 }
 
 // What a visitor is allowed to see about themselves. Other people's ids and hand lengths are
@@ -325,14 +331,72 @@ function readJson(req, limit = 100_000) {
 
 /* ---------- Request handler (connect-style middleware) ---------- */
 
-export function apiMiddleware() {
-  return async function handler(req, res, next) {
+export function apiMiddleware(options = {}) {
+  const sampleWithinBand = process.env.HANDPRINT_SAMPLE_WITHIN_BAND === "1";
+  const handprint = createHandprintFeed({ uuid: () => crypto.randomUUID(),
+    allowTest: process.env.HANDPRINT_ALLOW_TEST === "1", allowEstimates: process.env.HANDPRINT_ALLOW_ESTIMATES === "1",
+    sampleWithinBand, clock: options.clock, randomInteger: options.randomInteger });
+  const remoteMode=process.env.HANDPRINT_DEVICE_MODE==="remote";
+  if(remoteMode&&(config.local||!config.passcode))throw Error("Remote deployments require FACILITATOR_LOCAL_ACCESS=0 and a private FACILITATOR_PASSCODE.");
+  const receiveReading=value=>handprint.receive(value);
+  const device=remoteMode?createRemoteHandprintDevice({token:process.env.HANDPRINT_DEVICE_TOKEN,deviceId:process.env.HANDPRINT_DEVICE_ID||"handprint-main",clock:options.clock,onReading:receiveReading}):
+    createHandprintDevice({sourceUrl:process.env.HANDPRINT_DEVICE_URL,onReading:receiveReading,autoConnect:process.env.HANDPRINT_AUTO_CONNECT==="1",autoStateFile:process.env.HANDPRINT_AUTO_STATE_FILE||path.join(path.dirname(DATA_FILE),"reader-auto-state.json")});
+  function createCheckIn({mm=null,inches=null,measurement=null,handSide="unspecified"}={}){
+    if(mm!==null)inches=mm/25.4;
+    const db=structuredClone(loadDb()),id=nextId(db),token=newToken();
+    db.people[id]={id,handLength:inches,handLengthMm:mm??(inches===null?null:Math.round(inches*25.4*10)/10),
+      ...(measurement?{handMeasurement:{...measurement,handSide:["left","right"].includes(handSide)?handSide:"unspecified"}}:{}),
+      registeredAt:Date.now(),hasProfile:false,publicId:newPublicId(),token};
+    saveDb(db);cache=db;return {...facilitatorPerson(db.people[id]),token};
+  }
+  const station=createHandprintStation({feed:handprint,clock:options.clock,automatic:process.env.HANDPRINT_AUTOMATIC_STATION==="1",
+    createPerson:measurement=>createCheckIn({mm:measurement?.estimatedLengthMm??null,measurement})});
+  const handler = async function handler(req, res, next) {
     const url = new URL(req.url || "/", "http://localhost");
     if (!url.pathname.startsWith("/api/")) return next();
 
     try {
       const parts = url.pathname.split("/").filter(Boolean); // ["api", ...]
       const method = req.method;
+
+      if(parts[1]==="health"&&method==="GET")return send(res,200,{app:"SameHand",version:5,deviceMode:remoteMode?"remote":"local"});
+      if(parts[1]==="device"&&parts[2]==="heartbeat"&&method==="POST"){
+        if(!remoteMode)throw fail(404,"Device relay is not configured.");
+        device.authenticate(req.headers["x-handprint-device-token"]);
+        return send(res,200,device.receive(await readJson(req,24000)));
+      }
+
+      if(parts[1]==="station"){
+        const origin=req.headers.origin;
+        if(origin&&new URL(origin).host!==req.headers.host)throw fail(403,"Use the SameHand check-in page.");
+        if(method==="GET"&&parts[2]==="state"){requireAdmin(req);return send(res,200,{...station.snapshot(),device:device.snapshot()});}
+        if(method==="POST"&&parts[2]==="start"){requireAdmin(req);return send(res,200,station.start());}
+        if(method==="POST"&&parts[2]==="claim"){const body=await readJson(req,1000);return send(res,200,station.claim(body.ticket,body.claimId));}
+        if(method==="POST"&&parts[2]==="skip"){const body=await readJson(req,1000);return send(res,200,station.skip(body.claimId));}
+        throw fail(404,"Not found.");
+      }
+
+      // Private live feed; the bridge runs on this laptop and never writes a person directly.
+      if (parts[1] === "handprint") {
+        requireAdmin(req);
+        const origin = req.headers.origin;
+        if (origin && new URL(origin).host !== req.headers.host) throw fail(403, "Use this site's measurement screen.");
+        if (method === "GET" && parts.length === 3 && parts[2] === "device") return send(res, 200, { ...device.snapshot(), withinBandSampling: sampleWithinBand });
+        if (method === "POST" && parts.length === 3 && parts[2] === "control") {
+          const body = await readJson(req, 1000);return send(res, 202, await device.command(body.command));
+        }
+        if (method === "POST" && parts.length === 3 && parts[2] === "readings") {
+          return send(res, 200, handprint.receive(await readJson(req, 8000)));
+        }
+        if (method === "GET" && parts.length === 3 && parts[2] === "latest") {
+          return send(res, 200, handprint.snapshot());
+        }
+        if (method === "POST" && parts.length === 3 && parts[2] === "arm") {
+          station.suspend();
+          return send(res, 200, handprint.arm());
+        }
+        throw fail(404, "Not found.");
+      }
 
       // Facilitator sign-in
       if (parts[1] === "admin") {
@@ -350,20 +414,27 @@ export function apiMiddleware() {
         // POST /api/people  (anyone can check in; only a facilitator can set a hand length)
         if (method === "POST" && parts.length === 2) {
           const body = await readJson(req);
-          const db = loadDb();
-          const id = nextId(db);
-          const token = newToken();
-          db.people[id] = {
-            id,
-            handLength: isAdmin(req) ? cleanHandLength(body.handLength) : null,
-            registeredAt: Date.now(),
-            hasProfile: false,
-            publicId: newPublicId(),
-            token,
-          };
-          saveDb(db);
+          let measurement = null;
+          let mm = null;
+          if (["handprintReadingId", "handLengthMm", "handLength"].filter((key) => body[key] !== undefined).length > 1) {
+            throw fail(400, "Send one hand-length source.");
+          }
+          if (body.handprintReadingId !== undefined) {
+            requireAdmin(req);
+            measurement = handprint.capture(body.handprintReadingId, body.measurementSessionId);
+            mm = measurement.estimatedLengthMm;
+          } else if (body.handLengthMm !== undefined) {
+            requireAdmin(req);
+            if (typeof body.handLengthMm !== "number" || !Number.isFinite(body.handLengthMm) ||
+                body.handLengthMm <= 0 || body.handLengthMm >= 1270) throw fail(400, "Enter a valid length in mm.");
+            mm = body.handLengthMm;
+          }
+          if (mm !== null && body.handLength !== undefined) throw fail(400, "Send one hand-length source.");
+          const inches = mm === null ? (isAdmin(req) ? cleanHandLength(body.handLength) : null) : mm / 25.4;
+          const person=createCheckIn({mm,inches,measurement,handSide:body.handSide});
+          if (measurement) handprint.complete();
           // The secret token is only ever sent here, to whoever just checked in.
-          return send(res, 201, { ...facilitatorPerson(db.people[id]), token });
+          return send(res, 201, person);
         }
 
         // GET /api/people  (facilitator)
@@ -378,6 +449,7 @@ export function apiMiddleware() {
           const db = emptyDb(loadDb().nextNumber);
           cache = db;
           saveDb(db);
+          handprint.complete();
           return send(res, 200, { ok: true });
         }
 
@@ -447,6 +519,7 @@ export function apiMiddleware() {
       // GET /api/info  -> this laptop's Wi-Fi address, so QR codes work on phones
       if (parts[1] === "info" && method === "GET" && parts.length === 2) {
         requireAdmin(req);
+        if(process.env.PUBLIC_BASE_URL)return send(res,200,{lanUrl:process.env.PUBLIC_BASE_URL.replace(/\/+$/,"")});
         const port = (req.headers.host || "").split(":")[1] || "";
         const ip = lanAddress();
         return send(res, 200, { lanUrl: ip ? `http://${ip}${port ? `:${port}` : ""}` : null });
@@ -504,4 +577,5 @@ export function apiMiddleware() {
       return send(res, status, { error: status === 500 ? "Something went wrong." : error.message });
     }
   };
+  return Object.assign(handler, { close: () => device.close() });
 }

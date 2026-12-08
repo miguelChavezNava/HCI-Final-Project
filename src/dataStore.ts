@@ -19,6 +19,8 @@ import { request } from "./api";
 export type Person = {
   id: string; // assigned when they check in, e.g. "P-007"
   handLength: number | null; // inches; null if they never did a hand scan
+  handLengthMm?: number | null;
+  handMeasurement?: { source: "handprint-rfid"; unit: "mm"; estimatedLengthMm: number; intervalMm: [number, number] | null; handSide: string; mode?: "live" | "prototype-estimate" | "integration-test"; validationStatus?: "not_validated" | "position_checked"; estimateProfileId?: string | null; approximateBandMm?: [number, number] | null; simulatedWithinBand?: boolean; tagBandMidpointMm?: number | null; valueSource?: "uniform_within_tag_band" | "tag_estimator" };
   name?: string;
   country?: string;
   schoolYear?: string;
@@ -89,6 +91,12 @@ export function getPeople(): Promise<Person[]> {
  */
 export async function registerPerson(handLength?: number): Promise<Person> {
   const person = await request<Person>("/api/people", { method: "POST", body: { handLength } });
+  notify();
+  return person;
+}
+
+export async function registerMeasuredPerson(input: { handLengthMm?: number; handprintReadingId?: string; measurementSessionId?: string; handSide?: "left" | "right" }): Promise<Person> {
+  const person = await request<Person>("/api/people", { method: "POST", body: input });
   notify();
   return person;
 }

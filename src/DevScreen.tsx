@@ -17,6 +17,7 @@ import {
 import ConfirmDialog from "./ConfirmDialog";
 import MoveDialog, { type MoveOption } from "./MoveDialog";
 import QrPanel from "./QrPanel";
+import HandprintDevice from "./HandprintDevice";
 
 function Arrow() {
   return (
@@ -39,7 +40,7 @@ function initialsOf(person: Person): string {
 }
 
 function hand(value: number | null): string {
-  return value === null ? "—" : `${value.toFixed(1)}"`;
+  return value === null ? "—" : `${value.toFixed(1)} in`;
 }
 
 /** Live data from the shared server, kept in sync as people check in / submit. */
@@ -242,6 +243,9 @@ function Dashboard({ onLocked }: { onLocked: () => void }) {
           </div>
         </section>
 
+        <section className="dev-card"><h2 className="dev-card-title">Hand platform</h2><p className="dev-note">The station prepares an estimate and a QR automatically. A guest’s scan saves the current estimate and opens their profile.</p><a className="action-button action-button--orange dev-run" href="#/station">Open hand station ↗</a></section>
+        <details className="dev-card"><summary>Reader diagnostics and controls</summary><HandprintDevice onCapture={() => {window.location.hash="/station";}} onLocked={onLocked} /></details>
+
         {/* ---- Check-in QR codes ---- */}
         <section className="dev-card" aria-labelledby="qr-label">
           <h2 className="dev-card-title" id="qr-label">
@@ -425,7 +429,7 @@ function Dashboard({ onLocked }: { onLocked: () => void }) {
                       {person.id}
                     </span>
                     <span role="cell">{person.name ?? "—"}</span>
-                    <span role="cell">{hand(person.handLength)}</span>
+                    <span role="cell">{hand(person.handLength)}{person.handMeasurement?.validationStatus === "not_validated" && <small className="handprint-estimate-label">{person.handMeasurement.simulatedWithinBand ? "Simulated within-range estimate" : "Prototype estimate"}</small>}</span>
                     <span role="cell">
                       <span
                         className={`dev-badge ${person.hasProfile ? "dev-badge--done" : "dev-badge--wait"}`}

@@ -2092,3 +2092,42 @@ button.site-footer-link {
 .dev-signin .dev-field input {
   width: 100%;
 }
+
+.handprint-device-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.handprint-device-head .eyebrow { margin: 0 0 8px; }
+.handprint-device .handprint-value { margin: 18px 0 10px; }
+.handprint-device-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 20px; }
+.handprint-device-actions .action-button { width: auto; min-height: 46px; padding: 12px 18px; }
+.handprint-prototype { background: #fff0db; border-radius: 12px; padding: 12px 16px; color: #58380e; font-size: 13px; line-height: 1.6; }
+.handprint-prototype p { margin: 4px 0 0; }
+.handprint-estimate-label { display: block; font-size: 10px; color: #755324; }
+
+.handprint-live { width: 100%; padding: 18px; border: 1px solid #cdd6c6; border-radius: 18px; background: #f8faf6; display: grid; gap: 10px; text-align: left; }
+.handprint-value { margin: 0; font-size: clamp(26px, 5vw, 42px); font-weight: 700; color: #110e94; }
+.handprint-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.handprint-tag { min-width: 48px; padding: 7px; border-radius: 8px; background: #ecece8; color: #373e38; text-align: center; font-size: 13px; }
+.handprint-tag small { display: block; font-size: 10px; }
+.handprint-tag--open { background: #d5ebdd; }
+.handprint-tag--covered { background: #f8d5b8; }
+.handprint-select select { width: 100%; border: 1px solid #cdd6c6; border-radius: 12px; padding: 12px; background: white; color: #110e94; font: inherit; }
+
+.dev-signin {
+  max-width: 480px;
+}
+
+.dev-signin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dev-signin code {
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: rgba(17, 14, 148, 0.07);
+  font-size: 0.9em;
+}
+
+.dev-signin .dev-field input {
+  width: 100%;
+}
