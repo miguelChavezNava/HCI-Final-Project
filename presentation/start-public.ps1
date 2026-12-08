@@ -1,4 +1,4 @@
-param([string]$TunnelExe = '', [int]$Port = 3005, [switch]$NoBrowser)
+param([string]$TunnelExe = '', [int]$Port = 3005, [switch]$NoBrowser, [switch]$Offline)
 $ErrorActionPreference = 'Stop'
 $appRoot = Split-Path $PSScriptRoot -Parent
 $dataRoot = Join-Path $appRoot 'presentation-data'
@@ -7,7 +7,7 @@ New-Item -ItemType Directory -Path $dataRoot -Force | Out-Null
 $publicDataRoot = Join-Path $dataRoot 'public-demo'
 New-Item -ItemType Directory -Path $publicDataRoot -Force | Out-Null
 if (-not $TunnelExe) { $TunnelExe = Join-Path (Split-Path $appRoot -Parent) 'Tools\cloudflared.exe' }
-$TunnelExe = (Resolve-Path -LiteralPath $TunnelExe).Path
+if (-not $Offline) { $TunnelExe = (Resolve-Path -LiteralPath $TunnelExe).Path }
 $nodeExe = (Get-Command node -ErrorAction Stop).Source
 $webScript = Join-Path $appRoot 'server\index.js'
 function Probe([string]$Url) { try { Invoke-RestMethod $Url -TimeoutSec 3 } catch { $null } }
@@ -69,9 +69,29 @@ $configFile=Join-Path $dataRoot 'public.private.json'
 $config=if(Test-Path -LiteralPath $configFile){Get-Content -LiteralPath $configFile -Raw | ConvertFrom-Json}else{$null}
 if (-not $config) { $config=[pscustomobject]@{facilitatorPasscode=(Secret);url='';port=$Port} }
 if ($config.facilitatorPasscode.Length -lt 32) { throw 'The private public-station configuration is invalid.' }
+$localModeFile=Join-Path $dataRoot 'local-only.mode'
+if ($Offline) {
+    $localUrl='http://127.0.0.1:'+$Port
+    $public=Owned 'public-samehand' $webScript
+    $health=Probe ($localUrl+'/api/health')
+    if (-not ($public -and $health.version -eq 5 -and (Test-Path -LiteralPath $localModeFile))) {
+        # Keep the same on-disk guest store and passcode when changing transport.
+        if ($public) { Stop-Process -Id $public.ProcessId }
+        if (Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue) { throw 'The local station port is occupied by another process.' }
+        $config | ConvertTo-Json | Set-Content -LiteralPath $configFile -Encoding ASCII
+        Set-Content -LiteralPath $localModeFile -Value 'Local display only. Run Start Public SameHand.cmd to restore public QR links.'
+        Start-PublicWeb $localUrl
+    }
+    Write-Output ('LOCAL-ONLY SameHand: '+$localUrl+'/#/station')
+    Write-Output 'No internet or tunnel check was required. This uses the same saved guests and calibration.'
+    Write-Output 'Phone QR access is unavailable in this mode. QR links can be opened on this laptop.'
+    Write-Output 'Reader controls: http://127.0.0.1:8767/ . Existing manual and thermal stops remain in force.'
+    if (-not $NoBrowser) { Start-Process ($localUrl+'/#/station') }
+    return
+}
 $tunnel=Owned 'public-tunnel' $TunnelExe
 $public=Owned 'public-samehand' $webScript
-if ($tunnel -and $public -and $config.url -and (Probe ('http://127.0.0.1:'+$Port+'/api/health'))) {
+if ($tunnel -and $public -and $config.url -and -not (Test-Path -LiteralPath $localModeFile) -and (Probe ('http://127.0.0.1:'+$Port+'/api/health'))) {
     $remoteHealth=Probe ($config.url.TrimEnd('/')+'/api/health')
     if ($remoteHealth.version -eq 5) {
         Write-Output ('Public SameHand station: '+$config.url+'/#/station')
@@ -86,6 +106,7 @@ if ($public) { Stop-Process -Id $public.ProcessId }
 if (Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue) { throw 'The public station port is already in use by another process.' }
 # Verify the isolated, authenticated app before starting any public tunnel.
 Start-PublicWeb $config.url
+if (Test-Path -LiteralPath $localModeFile) { Remove-Item -LiteralPath $localModeFile -Force }
 if ($tunnel) {
     $remoteHealth=if($config.url){Probe ($config.url.TrimEnd('/')+'/api/health')}else{$null}
     if ($remoteHealth.version -ne 5) {

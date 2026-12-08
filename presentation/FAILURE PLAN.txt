@@ -1,0 +1,46 @@
+SAMEHAND - GALLERY FAILURE PLAN
+
+PUBLIC PAGE OR INTERNET FAILS
+1. Double-click Start Local SameHand.cmd in this folder.
+2. Open http://127.0.0.1:3005/#/station on the reader laptop.
+3. If prompted, use facilitatorPasscode from Web/presentation-data/public.private.json.
+4. This uses the same saved guest records and calibration. Phone QR links do not work
+   in local-only mode. The station QR links can be opened on this laptop for assisted
+   check-in; each guest should complete their profile before moving to the next guest.
+5. To restore phone access, get the laptop online (a hotspot/USB tether is suitable),
+   then run Start Public SameHand.cmd. Use the station's current QR and public address.
+Switching modes restarts the web app: unfinished check-ins/sign-ins may need a fresh QR
+and facilitator sign-in. Saved profiles and groups remain in the same local store.
+
+NO LIVE ESTIMATE OR TAGS
+1. Open http://127.0.0.1:8767/ on the laptop.
+2. Check the message and which tags are reporting. Keep board/copper/antenna fixed.
+3. If paused, use Connect reader only when you intend to resume the demonstration.
+4. If USB is disconnected, reconnect USB, then use Connect reader.
+5. If connected but all tags remain quiet, do not treat silence as a hand size.
+   Pause RF; check the antenna cable with RF off and restore the tested antenna
+   above the exposed row, white face down, about 20-30 cm away. Reconnect and recheck.
+6. If a control command does not respond, keep the diagnostics/error visible for
+   troubleshooting rather than running another copy of the reader application.
+
+HEAT / SAFETY STOP
+Use Pause RF. A thermal stop requires a fresh temperature of 55 C or lower before
+restart; the native application stops at 70 C or stale temperature-sensor data.
+Do not bypass the stop to continue a demonstration.
+
+HARDWARE DOES NOT RECOVER
+Use the board's physical ruler and record the value manually on paper. Label this
+as a manual measurement, not RFID output. Guests can still join without a hand
+measurement through the inclusive join option when the web app is available.
+The no-measurement option is not a measured hand-size grouping result.
+
+BEFORE OPENING THE GALLERY
+Power the laptop, prevent sleep, secure the antenna/USB cable, and open both local
+pages. Test at least two slider positions, one phone check-in and a small grouping
+round. Rehearse local-only startup before relying on it. Keep this extracted folder
+and its ZIP on the laptop. Keep guest records/passcodes private.
+
+LIMITS
+The temporary public tunnel can fail again. USB, RF reception and heat are separate
+failure modes. Current within-band numbers are simulated prototype estimates;
+fine physical accuracy and unattended long-duration operation are not validated.

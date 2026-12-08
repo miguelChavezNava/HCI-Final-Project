@@ -23,6 +23,12 @@ SAMEHAND - MANUAL START ON THIS LAPTOP
    middle fingertip, then lift the hand without moving the bar. Wait for the
    estimate and scan the UPPER QR code. The lower code joins without a measurement.
 
+NO INTERNET OR PUBLIC LINK FAILURE
+Double-click Start Local SameHand.cmd. It opens the laptop-only station with the
+same saved guest store and calibration. Phone QR access is unavailable in this mode.
+Run Start Public SameHand.cmd to restore phone access when internet returns.
+See FAILURE PLAN.txt for the full gallery recovery checklist.
+
 LOCAL RECOVERY - OPEN THESE ON THE READER LAPTOP
 Reader controls: http://127.0.0.1:8767/
 Local SameHand:  http://127.0.0.1:3005/#/station
