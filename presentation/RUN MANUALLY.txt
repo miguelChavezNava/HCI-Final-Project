@@ -1,0 +1,47 @@
+SAMEHAND - MANUAL START ON THIS LAPTOP
+
+1. Open the extracted SameHand_HandPrint_Presentation_v5 folder.
+   Keep Web, ReaderService and Tools together inside it.
+
+2. Plug the M6e into USB, with its antenna connected. Keep the tested board,
+   copper and antenna positions fixed.
+
+3. Double-click Start Public SameHand.cmd.
+   This starts the reader service, SameHand web app and public connection.
+   The laptop needs internet for phone access; a hotspot or USB tether is suitable.
+
+4. Allow the public connection to start. The launcher opens the hand station
+   and prints its CURRENT public address. An expired address is replaced.
+   Use the newly opened page and its fresh upper QR code.
+
+5. If facilitator sign-in appears, open:
+      Web\presentation-data\public.private.json
+   Copy the facilitatorPasscode value into the sign-in box.
+   This file is created locally and is not included in the downloadable kit.
+
+6. For the hand check: wrist at WRIST ZERO, move the bar gently to the straight
+   middle fingertip, then lift the hand without moving the bar. Wait for the
+   estimate and scan the UPPER QR code. The lower code joins without a measurement.
+
+LOCAL RECOVERY - OPEN THESE ON THE READER LAPTOP
+Reader controls: http://127.0.0.1:8767/
+Local SameHand:  http://127.0.0.1:3005/#/station
+Facilitator:     http://127.0.0.1:3005/#/dev
+
+The reader panel has Reconnect and Pause RF. A fresh temperature of 55 C or lower
+is required to restart after a temperature stop. The local pages do not need Wi-Fi
+while the local services are running. Public phone QR access needs laptop internet.
+
+IF IT DOES NOT START
+Keep the error window open and copy the message. Avoid starting older kits at the
+same time; only one reader app should own the USB reader.
+
+MAIN FILES - THE LAUNCHER RUNS THESE TOGETHER
+ReaderService\Reader\bin\HandPrintFastLive.exe  - M6e reader app
+ReaderService\Source\server.cjs                - local reader controls
+Web\server\index.js                           - SameHand web app
+Tools\cloudflared.exe                          - temporary public connection
+
+The public address can change when a tunnel is renewed. Old QR images and old
+public bookmarks should be replaced with the current station's code and address.
+Within-range hand-size values remain simulated, unvalidated prototype estimates.
