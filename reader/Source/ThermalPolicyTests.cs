@@ -25,6 +25,9 @@ namespace HandPrint.Fast
             Check(!Allowed(()=>ReaderThermalPolicy.RequireScan(40,-1)),"Invalid sensor time stops RF");
             Check(!Allowed(()=>ReaderThermalPolicy.RequireScan(int.MinValue,0)),"Lost sensor stops RF");
             Check(ReaderThermalPolicy.SampleSeconds<ReaderThermalPolicy.MaximumSampleAgeSeconds,"Polling occurs before stale cutoff");
+            Check(ReaderThermalPolicy.IdleMilliseconds(40)>=ReaderThermalPolicy.InventoryMilliseconds,"At most 50 percent scheduled RF duty below warm threshold");
+            Check(ReaderThermalPolicy.IdleMilliseconds(55)>=3*ReaderThermalPolicy.InventoryMilliseconds,"Warm reader receives at least 75 percent idle time");
+            Check(!Allowed(()=>ReaderThermalPolicy.IdleMilliseconds(int.MinValue)),"Invalid sensor cannot choose an RF cadence");
             Files.Save(output,new{Passed=true,Checks=checks,StopC=ReaderThermalPolicy.StopC,RestartC=ReaderThermalPolicy.RestartC,
                 Scope="Software boundary and sensor-failure tests. No reader was deliberately heated; this is additional software protection, not a hardware safety certification."});
         }

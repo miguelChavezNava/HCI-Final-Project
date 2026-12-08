@@ -7,6 +7,12 @@ namespace HandPrint
         // Conservative application limits, additional to USBPro firmware protection.
         public const int WarningC=60,StopC=70,RestartC=55;
         public const double SampleSeconds=2,MaximumSampleAgeSeconds=8;
+        public const int InventoryMilliseconds=250,NormalIdleMilliseconds=250,WarmIdleMilliseconds=750,WarmC=55;
+        public static int IdleMilliseconds(int temperature)
+        {
+            if(!Valid(temperature))throw new IOException("Reader temperature is unavailable.");
+            return temperature>=WarmC?WarmIdleMilliseconds:NormalIdleMilliseconds;
+        }
         public static bool Valid(int temperature){return temperature>=-40&&temperature<=125;}
         public static void RequireStart(int temperature)
         {

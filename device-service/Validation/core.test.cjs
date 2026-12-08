@@ -1,5 +1,10 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),C=require('../Source/core.cjs');
+test('frequency and duty-cycle policy changes invalidate old RF calibration',()=>{
+ const id={model:'M6e Micro USBPro',effective_settings:{'/reader/region/hopTime':375}};
+ assert.notEqual(C.fingerprint(id),C.fingerprint({...id,effective_settings:{'/reader/region/hopTime':25}}));
+ assert.notEqual(C.fingerprint(id),C.fingerprint({...id,inventory_policy:{Version:'frequency-diversity-v1'}}));
+});
 const batch=count=>({present:C.mask(count).map(x=>!x)});
 const endpoint=count=>({id:'endpoint-'+count,count,batches:Array.from({length:20},()=>batch(count)),fingerprint:'hardware',layoutId:'layout'});
 test('slider scale calculates all six bounded tag bands from saved anchors without randomness',()=>{
