@@ -36,7 +36,7 @@ if(!guest){
  $('connect').onclick=()=>post('reader',{command:'connect'}).then(()=>tell('Reconnect requested. The reader window must stay open.')).catch(()=>{});
  $('estimateEnabled').onchange=()=>post('estimate-mode',{enabled:$('estimateEnabled').checked}).then(()=>tell('Estimate-mode preference saved.')).catch(()=>{});
  $('pause').onclick=()=>post('reader',{command:'pause'}).then(()=>tell('Pause requested; watch the RF status for confirmation.')).catch(()=>{});
- for(const kind of ['minimum','maximum'])$(kind).onclick=()=>post('endpoint',{kind,count:Number($(kind==='minimum'?'minCount':'maxCount').value),confirmed:$('positionConfirmed').checked}).then(()=>{tell('Hold the selected normal stop for six seconds.');$('positionConfirmed').checked=false;}).catch(()=>{});
+ for(const kind of ['minimum','maximum'])$(kind).onclick=()=>post('endpoint',{kind,count:Number($(kind==='minimum'?'minCount':'maxCount').value),confirmed:$('positionConfirmed').checked}).then(()=>{tell('Hold the selected normal stop for 16 seconds.');$('positionConfirmed').checked=false;}).catch(()=>{});
  $('trial').onclick=()=>post('trial',{expectedCount:Number($('expected').value),participant:$('participant').value}).then(t=>tell(t.match?'Pattern check matched.':'Check saved: the detected pattern did not match the selected actual position.')).catch(()=>{});
  $('captureHand').onclick=()=>post('capture',{participant:$('participant').value,reference:$('reference').value,unit:$('referenceUnit').value}).then(()=>tell('Measurement saved locally.')).catch(()=>{});
  $('skip').onclick=()=>post('skip',{participant:$('participant').value}).then(()=>tell('Skipped. No length stored.')).catch(()=>{});

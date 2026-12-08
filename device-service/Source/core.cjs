@@ -11,7 +11,7 @@ function countValue(value){if(!Number.isInteger(value)||value<0||value>6)throw E
 function fingerprint(identity){
  const i=identity.Identity||identity;
  const settings=i.effective_settings||{};
- return hash({model:i.model,serial:settings['/reader/version/serial'],firmware:i.firmware,region:i.region,power:settings['/reader/radio/readPower'],port:i.operator_requested_antenna_port,api:i.assembly_identity,apiSha:i.assembly_sha256,session:settings['/reader/gen2/session'],target:settings['/reader/gen2/target'],encoding:settings['/reader/gen2/tagEncoding'],blf:settings['/reader/gen2/BLF'],tari:settings['/reader/gen2/tari']});
+ return hash({model:i.model,serial:settings['/reader/version/serial'],firmware:i.firmware,region:i.region,power:settings['/reader/radio/readPower'],port:i.operator_requested_antenna_port,api:i.assembly_identity,apiSha:i.assembly_sha256,session:settings['/reader/gen2/session'],target:settings['/reader/gen2/target'],encoding:settings['/reader/gen2/tagEncoding'],blf:settings['/reader/gen2/BLF'],tari:settings['/reader/gen2/tari'],hopTime:settings['/reader/region/hopTime'],inventoryPolicy:i.inventory_policy});
 }
 function validateGeometry(input){
  const unit=input.unit;if(!['in','mm'].includes(unit))throw Error('Choose inches or millimetres.');

@@ -54,7 +54,9 @@ function createServer(options={}){
   const model=C.fitModel(state.minimum,state.maximum),recent=batches.filter(b=>b.hostTimeExact&&now-b.hostUtc<1500).slice(-2);
   const settingsMatch=!model.ready||model.fingerprint===current?.fingerprint;
   const estimateScale=C.approximateScale(state.estimateProfile);
-  const scaleBatches=batches.filter(b=>b.hostTimeExact&&now-b.hostUtc<1500).slice(-4);
+  // Four actual batches remain necessary. Allow the reader's 50% / warm 25%
+  // duty cycle; the newest batch must still pass the 1.5 s streaming guard.
+  const scaleBatches=batches.filter(b=>b.hostTimeExact&&now-b.hostUtc<4500).slice(-4);
   const decision=streaming&&settingsMatch?(estimateScale?C.classifyScale(scaleBatches):C.classify(model,recent)):{valid:false,count:null,method:model.ready?'calibrated':'preview',reason:settingsMatch?'Reader paused or data is stale':'Reader settings changed; repeat endpoints'};
   const key=JSON.stringify([current?.id,model.id,decision.valid,decision.count]);if(key!==stableKey){stableKey=key;stableAt=now;}
   const score=C.stats(trials,model.id||'preview',state.geometry?.id),stableMs=now-stableAt;
@@ -66,7 +68,10 @@ function createServer(options={}){
    meaning:!streaming?'No fresh data':visible[i]?'Reporting':model.ready?'Quiet / inferred covered':'Quiet; coverage unconfirmed'}));
   const gaps=recent.length===2?(recent[1].hostUtc-recent[0].hostUtc):null;
   return {controllerVersion:'handprint-controller-v3',utc:new Date(now).toISOString(),sessionId:current?.id||null,layoutId:state.layoutId,frameSequence:last?.id??0,streaming,feedAgeMs:feedAge,batchCadenceMs:gaps,hostTimeExact:!!last?.hostTimeExact,
-   thermal:{temperatureC:status?.TemperatureC??null,ageMs:Number.isFinite(temperatureAge)?temperatureAge:null,rfActive:!!status?.RfActive,safe:safeTemperature,stopC:70,restartC:55,warningC:60},
+   thermal:{temperatureC:status?.TemperatureC??null,ageMs:Number.isFinite(temperatureAge)?temperatureAge:null,
+    sensorAgeMs:status&&C.finite(status.TemperatureAgeSeconds)?status.TemperatureAgeSeconds*1000:null,
+    statusAgeMs:Number.isFinite(statusAge)?statusAge:null,
+    rfActive:!!status?.RfActive,safe:safeTemperature,stopC:70,restartC:55,warningC:60},
    readerMessage:status?.Status||'Open the reader and click Reconnect',command:read(path.join(board,'reader-control-status.json')),tags,decision,stableMs,
    model:{ready:model.ready,id:model.id,min:model.min,max:model.max,reason:model.reason,fits:model.fits},geometry:state.geometry,estimateProfile:state.estimateProfile||null,estimateScale,
    endpoints:{minimum:state.minimum?{count:state.minimum.count,batches:state.minimum.batches.length,source:state.minimum.source}:null,maximum:state.maximum?{count:state.maximum.count,batches:state.maximum.batches.length,source:state.maximum.source}:null},
@@ -112,7 +117,7 @@ function createServer(options={}){
      if(!['minimum','maximum'].includes(body.kind))throw Error('Choose an endpoint.');if(capture)throw Error('An endpoint recording is already running.');
      const count=C.countValue(body.count);
      if(body.confirmed!==true)throw Error('Confirm the actual copper position before recording.');if(!f.streaming)throw Error('Reconnect and wait for fresh reader data first.');
-     const now=Date.now();capture={kind:body.kind,count,batches:[],startsAt:now+1000,endsAt:now+6000};problem='';json(res,202,{recording:true});return;
+     const now=Date.now();capture={kind:body.kind,count,batches:[],startsAt:now+1000,endsAt:now+16000};problem='';json(res,202,{recording:true});return;
     }
     if(url.pathname==='/api/trial'){
      if(!f.streaming)throw Error('No fresh reader data.');const expected=C.countValue(body.expectedCount);

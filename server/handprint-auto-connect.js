@@ -17,7 +17,13 @@ export function createAutoConnector({enabled=false,probe=windowsUsbPorts,command
  async function tick(frame){
   if(!enabled)return;lastSession=frame?.sessionId;
   const hot=frame?.thermal?.temperatureC>=70&&frame.thermal.ageMs!=null&&frame.thermal.ageMs<8000;
-  const thermal=(lastSession!==ignoredSession&&/RF temperature|temperature.*(?:stale|unavailable|limit|stop|too hot)|thermal stop/i.test(frame?.readerMessage||""))||hot&&lastSession!==ignoredSession||(frame?.thermal?.rfActive&&(hot||frame.thermal.ageMs>=8000));
+  const t=frame?.thermal||{},splitAges=Object.hasOwn(t,"sensorAgeMs")&&Object.hasOwn(t,"statusAgeMs");
+  // A delayed status file is a transport failure, not proof that the owner's
+  // temperature sensor failed. Capture remains blocked by the controller's
+  // freshness guard; the native owner still enforces its 8 s sensor/70 C stop.
+  const freshStatus=!splitAges||Number.isFinite(t.statusAgeMs)&&t.statusAgeMs>=-1000&&t.statusAgeMs<2500;
+  const staleSensor=splitAges?(!Number.isFinite(t.sensorAgeMs)||t.sensorAgeMs<0||t.sensorAgeMs>=8000):t.ageMs>=8000;
+  const thermal=(lastSession!==ignoredSession&&/RF temperature|temperature.*(?:stale|unavailable|limit|stop|too hot)|thermal stop/i.test(frame?.readerMessage||""))||hot&&lastSession!==ignoredSession||(t.rfActive&&freshStatus&&(hot||staleSensor));
   if(thermal&&!blocked){blocked="temperature_stop";persist();try{await command("pause");}catch{}return;}
   if(blocked||busy||frame?.streaming||frame?.thermal?.rfActive||clock()<nextProbe)return;
   busy=true;nextProbe=clock()+3000;

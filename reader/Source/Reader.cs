@@ -19,6 +19,8 @@ namespace PulleyController
         bool owns, subscribed, started, disposed, stopping;
         Thread batchWorker;
         volatile bool stopBatches;
+        readonly ManualResetEvent stopBatchWait = new ManualResetEvent(false);
+        object originalHopTime;
         readonly object callbackGate = new object ();
         readonly BlockingCollection<Input> queue;
         public volatile string Failure;
@@ -107,6 +109,24 @@ namespace PulleyController
                     reader.ParamSet("/reader/region/id", selected);
                     Identity["operator_authorized_region_selection"] = explicitRegion;
                 }
+            }
+
+            // Inventory must cover several channels in each short batch. Keep the complete
+            // region channel table and power; shorten the dwell rather than pinning a channel.
+            if(connectedModel.IndexOf("M6e Micro USBPro",StringComparison.OrdinalIgnoreCase)>=0 &&
+                Reader.Region.NA.Equals(reader.ParamGet("/reader/region/id")))
+            {
+                var channels=(int[])reader.ParamGet("/reader/region/hopTable");
+                if(channels.Length<50)throw new InvalidOperationException("Expected the complete North American frequency table.");
+                originalHopTime=reader.ParamGet("/reader/region/hopTime");
+                reader.ParamSet("/reader/region/hopTime",25);
+                if(Convert.ToInt32(reader.ParamGet("/reader/region/hopTime"))!=25)
+                    throw new IOException("Reader did not accept the short inventory hop timing.");
+                Identity["inventory_policy"]=new {Version="frequency-diversity-v1",HopTimeMs=25,
+                    ReadMilliseconds=HandPrint.ReaderThermalPolicy.InventoryMilliseconds,
+                    IdleMilliseconds=HandPrint.ReaderThermalPolicy.NormalIdleMilliseconds,
+                    WarmIdleMilliseconds=HandPrint.ReaderThermalPolicy.WarmIdleMilliseconds,
+                    WarmC=HandPrint.ReaderThermalPolicy.WarmC,ChannelCount=channels.Length};
             }
 
             var settings = new SortedDictionary<string, object>();
@@ -258,7 +278,7 @@ namespace PulleyController
                         }
                         HandPrint.ReaderThermalPolicy.RequireScan(TemperatureC,Clock.Ms(Stopwatch.GetTimestamp(),Interlocked.Read(ref TemperatureAt),Stopwatch.Frequency)/1000);
                         if(stopBatches)break;
-                        var records = reader.Read(250);
+                        var records = reader.Read(HandPrint.ReaderThermalPolicy.InventoryMilliseconds);
                         long available = Stopwatch.GetTimestamp();
                         var batch = new Input
                         {
@@ -272,6 +292,9 @@ namespace PulleyController
                         if (!queue.TryAdd(batch))
                             throw new IOException("observation_queue_overflow");
                         HighWater = Math.Max(HighWater, queue.Count);
+                        // Read() has completed before this RF idle interval. Pause wakes it
+                        // immediately; thermal limits are checked again before the next read.
+                        if(stopBatchWait.WaitOne(HandPrint.ReaderThermalPolicy.IdleMilliseconds(TemperatureC)))break;
                     }
                 }
                 catch (Exception e)
@@ -413,6 +436,7 @@ namespace PulleyController
             }
 
             stopBatches = true;
+            stopBatchWait.Set();
             if (batchWorker != null && batchWorker.IsAlive)
                 batchWorker.Join();
             try
@@ -440,7 +464,8 @@ namespace PulleyController
 
                         try
                         {
-                            reader.Destroy();
+                            try { if(originalHopTime!=null)reader.ParamSet("/reader/region/hopTime",originalHopTime); }
+                            finally { reader.Destroy(); }
                         }
                         catch (Exception e)
                         {
