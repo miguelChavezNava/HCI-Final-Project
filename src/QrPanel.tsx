@@ -14,7 +14,6 @@ export default function QrPanel({ onClose }: { onClose: () => void }) {
     isLocalHost(window.location.hostname) ? "" : window.location.origin,
   );
   const [addressEdited, setAddressEdited] = useState(false);
-  const [handText, setHandText] = useState("");
   const [created, setCreated] = useState<Person | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -52,14 +51,11 @@ export default function QrPanel({ onClose }: { onClose: () => void }) {
 
   const create = async () => {
     setError("");
-    const trimmed = handText.trim();
-    const hand = trimmed === "" ? undefined : Number(trimmed);
-    if (hand !== undefined && !(Number.isFinite(hand) && hand > 0 && hand < 50)) {
-      setError("Enter the hand length as a number of inches, like 7.5, or leave it empty.");
-      return;
-    }
     setBusy(true);
     try {
+      // A random hand length from 6.5" to 9.0". It is stored for the facilitator dashboard only
+      // and is never shown on this screen or on the visitor's phone.
+      const hand = Math.round((6.5 + Math.random() * 2.5) * 10) / 10;
       setCreated(await registerPerson(hand));
     } catch {
       setError("Couldn’t create a check-in code. Is the server running?");
@@ -70,7 +66,6 @@ export default function QrPanel({ onClose }: { onClose: () => void }) {
 
   const next = () => {
     setCreated(null);
-    setHandText("");
     setError("");
   };
 
@@ -100,26 +95,20 @@ export default function QrPanel({ onClose }: { onClose: () => void }) {
           >
             <h1>Create a code for the next person.</h1>
             <p className="qr-help">
-              Measure their hand, type the length, and show them their personal QR code. Each code is
-              for one person.
+              Show them their personal QR code. Each code is for one person and is given a random hand
+              length that only facilitators can see.
             </p>
-            <label className="dev-field">
-              <span className="field-label">Hand length in inches (optional)</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={handText}
-                placeholder="7.5"
-                autoFocus
-                onChange={(event) => setHandText(event.target.value)}
-              />
-            </label>
             {error && (
               <p className="dev-note" role="alert">
                 {error}
               </p>
             )}
-            <button type="submit" className="action-button action-button--blue" disabled={busy || !usable}>
+            <button
+              type="submit"
+              className="action-button action-button--blue"
+              disabled={busy || !usable}
+              autoFocus
+            >
               <span>{busy ? "Creating…" : "Create QR code"}</span>
               <span className="button-arrow" aria-hidden="true">
                 ↗
@@ -136,7 +125,6 @@ export default function QrPanel({ onClose }: { onClose: () => void }) {
             )}
             <p className="qr-link">{link.replace(/&t=.*/, "&t=…")}</p>
             <p className="qr-help">
-              {created.handLength !== null ? `Hand length saved: ${created.handLength.toFixed(1)}". ` : ""}
               Open your phone’s camera and point it at the code. Make sure you’re on the same Wi-Fi.
             </p>
             <button type="button" className="action-button action-button--orange" onClick={next}>
