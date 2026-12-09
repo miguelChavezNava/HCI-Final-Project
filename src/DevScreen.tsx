@@ -243,8 +243,19 @@ function Dashboard({ onLocked }: { onLocked: () => void }) {
           </div>
         </section>
 
+        {import.meta.env.MODE === "demo" ? (
+          <section className="dev-card">
+            <h2 className="dev-card-title">Hand station</h2>
+            <p className="dev-note">
+              At a real event, a hardware reader estimates each guest’s hand size. This online demo has no reader. Use the QR screen below to check in a guest: type a hand length, or leave it empty for a random one.
+            </p>
+          </section>
+        ) : (
+        <>
         <section className="dev-card"><h2 className="dev-card-title">Hand platform</h2><p className="dev-note">The station prepares an estimate and a QR automatically. A guest’s scan saves the current estimate and opens their profile.</p><a className="action-button action-button--orange dev-run" href="#/station">Open hand station ↗</a></section>
         <details className="dev-card"><summary>Reader diagnostics and controls</summary><HandprintDevice onCapture={() => {window.location.hash="/station";}} onLocked={onLocked} /></details>
+        </>
+        )}
 
         {/* ---- Check-in QR codes ---- */}
         <section className="dev-card" aria-labelledby="qr-label">

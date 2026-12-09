@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { getLanUrl, registerPerson, type Person } from "./dataStore";
 import { qrDataUrl } from "./qr";
 
+// Online demo build: there is no server on a phone's network, so the code opens in a new tab.
+const DEMO = import.meta.env.MODE === "demo";
+
 const isLocalHost = (host: string) => ["localhost", "127.0.0.1", "[::1]", "::1"].includes(host);
 
 /**
@@ -42,8 +45,8 @@ export default function QrPanel({ onClose }: { onClose: () => void }) {
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const base = address.trim().replace(/\/+$/, "");
-  const usable = /^https?:\/\/[^/\s]+/i.test(base) && !isLocalHost(new URL(base).hostname);
+  const base = DEMO ? window.location.origin : address.trim().replace(/\/+$/, "");
+  const usable = DEMO || (/^https?:\/\/[^/\s]+/i.test(base) && !isLocalHost(new URL(base).hostname));
   // The link carries the check-in ID and its secret token, so only this link works for this person.
   const link =
     created && usable
@@ -147,9 +150,28 @@ export default function QrPanel({ onClose }: { onClose: () => void }) {
               <p className="qr-help">Fix the address below to show the code.</p>
             )}
             <p className="qr-link">{link.replace(/&t=.*/, "&t=…")}</p>
-            <p className="qr-help">
-              Open your phone’s camera and point it at the code. Make sure you’re on the same Wi-Fi.
-            </p>
+            {DEMO ? (
+              <>
+                <p className="qr-help">
+                  A phone can’t join this online demo, because everything is saved in this browser.
+                  Open the visitor’s page in a new tab to play this guest.
+                </p>
+                <button
+                  type="button"
+                  className="action-button action-button--blue"
+                  onClick={() => window.open(link, "_blank", "noopener")}
+                >
+                  <span>Open as this visitor</span>
+                  <span className="button-arrow" aria-hidden="true">
+                    ↗
+                  </span>
+                </button>
+              </>
+            ) : (
+              <p className="qr-help">
+                Open your phone’s camera and point it at the code. Make sure you’re on the same Wi-Fi.
+              </p>
+            )}
             <button type="button" className="action-button action-button--orange" onClick={next}>
               <span>New code for the next person</span>
               <span className="button-arrow" aria-hidden="true">
@@ -159,6 +181,7 @@ export default function QrPanel({ onClose }: { onClose: () => void }) {
           </div>
         )}
 
+        {!DEMO && (
         <label className="dev-field qr-address">
           <span className="field-label">Address phones should use</span>
           <input
@@ -172,6 +195,7 @@ export default function QrPanel({ onClose }: { onClose: () => void }) {
           />
           {!addressEdited && lanUrl && <span className="qr-help">Found automatically from this computer.</span>}
         </label>
+        )}
       </div>
     </div>
   );

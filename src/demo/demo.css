@@ -1,0 +1,95 @@
+/* Demo mode only. */
+body {
+  padding-bottom: 64px;
+}
+
+.demo-bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  border-top: 1px solid #ddd9d0;
+  background: rgba(252, 250, 245, 0.96);
+  font-family: "Alexandria:Medium", system-ui, sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.demo-bar-row {
+  display: flex;
+  max-width: 720px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.demo-bar-label {
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #d84528;
+  color: #fff;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.demo-bar button {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid #110e94;
+  border-radius: 999px;
+  background: transparent;
+  color: #110e94;
+  font: inherit;
+  cursor: pointer;
+}
+
+.demo-bar button:hover,
+.demo-bar button[aria-expanded="true"] {
+  background: #110e94;
+  color: #fff;
+}
+
+.demo-bar .demo-bar-reset {
+  border-color: #d84528;
+  color: #d84528;
+}
+
+.demo-bar .demo-bar-reset:hover {
+  background: #d84528;
+  color: #fff;
+}
+
+.demo-bar-help {
+  width: 100%;
+  max-width: 560px;
+  max-height: 55vh;
+  overflow: auto;
+  padding: 14px 16px;
+  border: 1px solid #ddd9d0;
+  border-radius: 14px;
+  background: #fff;
+  color: #110e94;
+  font-family: system-ui, sans-serif;
+  font-size: 13px;
+}
+
+.demo-bar-help p,
+.demo-bar-help ol {
+  margin: 8px 0 0;
+}
+
+.demo-bar-help ol {
+  padding-left: 22px;
+  list-style: decimal;
+}
+
+.demo-bar-help li {
+  margin-top: 6px;
+}

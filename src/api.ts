@@ -82,6 +82,12 @@ type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal };
 
 /** Sends a JSON request to the server and returns the JSON reply. */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  // Online demo build (pnpm build:demo): answer from the browser instead of a server. In the normal
+  // build this condition is false at build time, so none of the demo code is included.
+  if (import.meta.env.MODE === "demo") {
+    const { demoRequest } = await import("./demo/mockApi");
+    return demoRequest<T>(path, options);
+  }
   const { method = "GET", body, signal } = options;
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";

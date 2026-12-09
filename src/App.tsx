@@ -185,6 +185,10 @@ const experienceSteps = [
   },
 ];
 
+// Files in public/assets. BASE_URL is "/" normally, and "./" in the online demo build, so the demo
+// also works when it is hosted in a sub-folder (for example on GitHub Pages).
+const asset = (path: string) => `${import.meta.env.BASE_URL}${path}`;
+
 // SCAVENGER HUNT: visitors only see "Item 1", "Item 2", ... Tapping an item opens its riddle.
 // To change the hunt, edit the answer (for your own reference) and the riddle lines below.
 const huntItems = [
@@ -644,7 +648,7 @@ function InfoCard({
     <div className={`match-info-card ${peach ? "match-info-card--peach" : ""}`}>
       <img
         className="match-card-shape"
-        src={`/assets/${peach ? "eab89.svg" : "9aa58.svg"}`}
+        src={asset(`assets/${peach ? "eab89.svg" : "9aa58.svg"}`)}
         alt=""
       />
       <img className="match-info-icon" src={icon} alt="" />
@@ -673,7 +677,7 @@ function MemberCard({
 }) {
   const content = (
     <>
-      <img className="member-card-shape" src="/assets/b4262.svg" alt="" />
+      <img className="member-card-shape" src={asset("assets/b4262.svg")} alt="" />
       <span className="member-avatar">
         <img src={avatarAsset} alt="" />
         <span>{initials}</span>
@@ -683,7 +687,7 @@ function MemberCard({
         <span className="member-tags">
           {tags.map((tag, index) => (
             <span className={`member-tag member-tag--${index + 1}`} key={tag}>
-              <img src={`/assets/${index === 0 ? "aa322.svg" : "b4e9c.svg"}`} alt="" />
+              <img src={asset(`assets/${index === 0 ? "aa322.svg" : "b4e9c.svg"}`)} alt="" />
               <span>{tag}</span>
             </span>
           ))}
@@ -749,8 +753,8 @@ function WaitingScreen({
         </section>
 
         <div className="facilitator-card">
-          <img className="facilitator-shape" src="/assets/34471.svg" alt="" />
-          <img className="facilitator-icon" src="/assets/7d92d.svg" alt="" />
+          <img className="facilitator-shape" src={asset("assets/34471.svg")} alt="" />
+          <img className="facilitator-icon" src={asset("assets/7d92d.svg")} alt="" />
           <div>
             <h2>Waiting a long time?</h2>
             <p>
@@ -765,7 +769,7 @@ function WaitingScreen({
   );
 }
 
-const avatarAssets = ["/assets/2c5c9.svg", "/assets/27b3f.svg", "/assets/27863.svg"];
+const avatarAssets = ["assets/2c5c9.svg", "assets/27b3f.svg", "assets/27863.svg"].map(asset);
 
 function MatchingScreen({
   group,
@@ -797,12 +801,12 @@ function MatchingScreen({
         </header>
 
         <div className="matching-info">
-          <InfoCard icon="/assets/cca06.svg" title={`Find ${groupLabel}`}>
+          <InfoCard icon={asset("assets/cca06.svg")} title={`Find ${groupLabel}`}>
             Look for those in your group!
             <br />
             Ask a facilitator to help you find your group.
           </InfoCard>
-          <InfoCard icon="/assets/20812.svg" title="How you were grouped" peach>
+          <InfoCard icon={asset("assets/20812.svg")} title="How you were grouped" peach>
             Organizers use similar hand sizes to form groups. Interests and skills give you
             something to talk about.
           </InfoCard>
@@ -832,14 +836,14 @@ function MatchingScreen({
         </section>
 
         <button className="group-ready-button" type="button" onClick={onActivity}>
-          <img src="/assets/d2b3c.svg" alt="" />
+          <img src={asset("assets/d2b3c.svg")} alt="" />
           <span>I’m with my group</span>
           <Arrow />
         </button>
 
         <div className="facilitator-card">
-          <img className="facilitator-shape" src="/assets/34471.svg" alt="" />
-          <img className="facilitator-icon" src="/assets/7d92d.svg" alt="" />
+          <img className="facilitator-shape" src={asset("assets/34471.svg")} alt="" />
+          <img className="facilitator-icon" src={asset("assets/7d92d.svg")} alt="" />
           <div>
             <h2>Still waiting, or can’t find your group?</h2>
             <p>
