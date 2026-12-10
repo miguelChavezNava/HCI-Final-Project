@@ -1,21 +1,35 @@
 # SameHand
 
-[Open the live presentation app](https://shake-leave-unlimited-strain.trycloudflare.com/)
+[Try our Demo!](https://miguelchaveznava.github.io/SameHand-Demo)
 
-SameHand connects a HandPrint RFID slider to a participant's check-in, profile and group. The station prepares a QR automatically from a fresh stable tag range; scanning saves the assigned estimate and opens the profile flow. Guests can also join without a hand measurement.
 
-The presentation link is a temporary HTTPS tunnel to the station laptop. The laptop must remain awake and online; the address can change if the tunnel is restarted. It uses a separate public-demo database, with facilitator sign-in required. No previous local participant records were imported.
+**How to run SameHand**
 
-## Run the station
+One-time setup
+Install Node.js 22 (nodejs.org) and pnpm (npm install -g pnpm).
 
-Use the prepared presentation kit's **Start SameHand.cmd** on the configured laptop. **Start Public SameHand.cmd** starts or reuses a public presentation link; its verified Cloudflare client belongs in `Tools/cloudflared.exe`. The public link is written to `Web/presentation-data/public-url.txt`. The facilitator passcode is kept in the ignored local `Web/presentation-data/public.private.json` file. Do not commit or share that file.
+Open a terminal in the project folder and run:
 
-For source development, use the pinned Node/pnpm toolchain, install dependencies from the lockfile, run `npm test` and `npm run build`. `node server/index.js` serves the frontend and API together. The Windows reader and vendor SDK stay on the station laptop.
+pnpm install
 
-## Measurement status
+Run it
 
-The reader detects the copper slider's tag range. The whole-millimetre value inside that range is a labelled random prototype estimate, not a precise physical measurement. The saved 135/160 mm anchors and additional extrapolated bands remain unvalidated. The UI shows inches and millimetres and preserves this provenance with the check-in.
+pnpm build
 
-The actual M6e → station QR → profile flow was tested, including a saved 148 mm estimate within its 147.5–172.5 mm band. Phone access over the original workshop LAN failed, so the public HTTPS link avoids that LAN route. Reception, slider alignment and a separate-phone scan still need to be checked at the presentation setup.
+pnpm start
 
-See [integration details](HANDPRINT_INTEGRATION.md) and [permanent Node hosting instructions](deploy/README.md). GitHub Pages alone cannot run this app's Node API; permanent hosting requires an HTTPS Node runtime and durable storage.
+Then open http://localhost:3000 in your browser. Keep the terminal open while you use the site. Stop it with Ctrl + C.
+
+If you change any code, stop the site, run pnpm build again, and start it again.
+
+The two parts of the site
+Visitor pages: http://localhost:3000
+Facilitator dashboard: http://localhost:3000/#/dev
+
+On the dashboard, use Open QR screen to check in a guest. Type their hand length, or leave it empty for a random one. Then create groups once people have finished their profiles. If the browser asks for a passcode, the default is samehand (it's in server/config.json). On the computer running the site, it usually doesn't ask.
+
+Let phones join
+
+Put the phones on the same Wi-Fi as the computer. The QR screen detects the computer's address and puts it in the code. Visitors scan it, and their phone opens the site already checked in.
+
+If the phones can't connect, use a phone hotspot, or a tunnel like Cloudflare Tunnel. Before using a tunnel, set localAccessWithoutPasscode to false in server/config.json.
